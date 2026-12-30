@@ -13,6 +13,7 @@ pub mod ext_desktop;
 pub mod ext_notice;
 // === EXT:NOTICE:END ===
 // === EXT:WORKFLOW:START ===
+pub mod ext_workflow;
 // === EXT:WORKFLOW:END ===
 // === EXT:FILE:START ===
 // === EXT:FILE:END ===

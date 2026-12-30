@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ext-workflow",
+  "description": "ext-workflow 审批速办扩展最小必要权限（仅允许通过系统默认应用打开隔离库 temp 临时附件）",
+  "windows": ["main"],
+  "permissions": [
+    "opener:allow-open-path"
+  ]
+}

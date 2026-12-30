@@ -1,4 +1,12 @@
-import { Bell, ClipboardList, ExternalLink, LayoutGrid, Puzzle, Settings } from 'lucide-react';
+import {
+  Bell,
+  ClipboardCheck,
+  ClipboardList,
+  ExternalLink,
+  LayoutGrid,
+  Puzzle,
+  Settings,
+} from 'lucide-react';
 import { NavLink } from 'react-router';
 import { toast } from 'sonner';
 import { buildSafeWebAdminBookmarkUrl, openSafeExternalUrl } from '@/bridge';
@@ -24,6 +32,9 @@ export interface NavRailProps {
 function renderExtensionIcon(iconName: string) {
   if (iconName === 'bell') {
     return <Bell className="h-[17px] w-[17px]" aria-hidden="true" />;
+  }
+  if (iconName === 'check-square') {
+    return <ClipboardCheck className="h-[17px] w-[17px]" aria-hidden="true" />;
   }
   return <Puzzle className="h-[17px] w-[17px]" aria-hidden="true" />;
 }

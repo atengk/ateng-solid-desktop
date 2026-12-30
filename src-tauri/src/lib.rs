@@ -277,6 +277,8 @@ pub fn run() {
             crate::modules::ext_notice::ext_notice_update_cached_preferences,
             // === EXT:NOTICE:END ===
             // === EXT:WORKFLOW:START ===
+            crate::modules::ext_workflow::ext_workflow_open_attachment,
+            crate::modules::ext_workflow::ext_workflow_sync_hub,
             // === EXT:WORKFLOW:END ===
             // === EXT:FILE:START ===
             // === EXT:FILE:END ===
