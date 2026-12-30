@@ -34,3 +34,10 @@
 - 全部业务代码严禁直接导入 `@tauri-apps/api` 或原生插件（由 ESLint `no-restricted-imports` 强制拦截），必须经 `src/bridge/` 访问；
 - 纯浏览器 `http://localhost:28003` 开发预览态由 `src/bridge/` 自动识别无 `__TAURI_INTERNALS__` 并优雅降级至 Vite 同源 `/admin` 代理 `fetch` 与原生能力提示态，保证无 Rust/MSVC 宿主机仍可正常研发前端界面；
 - 后续 `Spec 13D` 的 `ext-notice` SSE 长连接、500MB 分片上传与 `ext-desktop` `129010` 擦除直接复用同一 Rust 托管网关、三维隔离库销毁原语与 `401` 单飞 `on_unauthorized_hook`。
+
+---
+
+## 4. 实施期实证校准注记 (`2026-12-30` · Spec 13C)
+
+1. **Spotlight 零 Radix 原语实现**：实测上游 `cmdk` 强传递依赖 `@radix-ui/react-dialog` 等 16 个 `@radix-ui/*` 子包，违反本仓 `.githooks` / CI `boundary-guard` 锁文件零 `radix-ui` 红线；`SpotlightView` 改用自研零依赖原生 ARIA `combobox` + `listbox` 命令面板，完整支持键盘导航与中文 IME 防误触，同时保持依赖树 100% 锁定 `@base-ui/react`。
+2. **托盘模板图标与 Linux Wayland 全局热键安全降级**：Tauri 2.13 已将 `TrayIconBuilder::icon_as_template` 标记为弃用，改用无告警替代 API `TrayIconBuilder::icon_templated` 自动适配 macOS 浅深色菜单栏；Linux Wayland 会话启动期跳过加载 X11 全局热键后端并将 3 组全局热键标注为 `unsupported`，杜绝无 XWayland 环境下启动失败。

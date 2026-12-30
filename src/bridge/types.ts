@@ -202,6 +202,39 @@ export interface CaptureSessionMeta {
   createdAt: number;
 }
 
+/** 3 组纯内核全局快捷键动作标识 */
+export type ShortcutAction = 'spotlight' | 'capture' | 'clipboard';
+
+/** 全局快捷键当前系统注册态 */
+export type ShortcutStatus = 'registered' | 'conflict' | 'unsupported';
+
+/** 对应 Rust `ShortcutBindingVO` */
+export interface ShortcutBindingVO {
+  action: ShortcutAction;
+  label: string;
+  accelerator: string;
+  defaultAccelerator: string;
+  status: ShortcutStatus;
+  statusMessage?: string | null;
+}
+
+/** 对应 Rust `WebBookmark` */
+export interface WebBookmark {
+  id: string;
+  title: string;
+  path: string;
+  description: string;
+  builtin: boolean;
+}
+
+/** 新增或编辑自定义 Web 书签入参 */
+export interface SaveWebBookmarkInput {
+  id?: string | null;
+  title: string;
+  path: string;
+  description?: string | null;
+}
+
 /** 单套多环境连接配置 */
 export interface ConnectionProfile {
   id: string;

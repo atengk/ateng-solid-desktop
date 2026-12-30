@@ -19,21 +19,28 @@ use crate::core::capture::CaptureSessionState;
 use crate::core::clipboard_guard::SensitiveClipboardExemption;
 use crate::core::clipboard_history::spawn_clipboard_watcher;
 use crate::core::commands::{
-    auth_bootstrap_session, auth_hydrate_info, auth_login, auth_logout,
-    auth_save_recovery_codes_txt, auth_update_password, capture_cancel, capture_copy_png,
-    capture_get_frame_bytes, capture_get_session, capture_open_screen_recording_settings,
-    capture_save_png, capture_start, clipboard_clear_all, clipboard_delete_item, clipboard_list,
-    clipboard_read_image_data_url, clipboard_set_paused, clipboard_toggle_pin,
-    clipboard_write_item, clipboard_write_sensitive, device_reset_id, diagnostics_export_zip,
-    focus_main_window, gateway_request, load_persisted_shell_data, pin_configure, pin_disable,
-    pin_forgot_reset, pin_lock_now, pin_unlock, profile_delete, profile_list, profile_probe,
-    profile_save, profile_switch, shell_get_snapshot, shell_set_close_behavior,
-    shell_set_idle_lock_minutes, shell_set_locale, shell_set_theme, shell_show_main_window,
+    app_quit, auth_bootstrap_session, auth_hydrate_info, auth_login, auth_logout,
+    auth_save_recovery_codes_txt, auth_update_password, bookmarks_delete, bookmarks_list,
+    bookmarks_save, capture_cancel, capture_copy_png, capture_get_frame_bytes, capture_get_session,
+    capture_open_screen_recording_settings, capture_save_png, capture_start, clipboard_clear_all,
+    clipboard_delete_item, clipboard_list, clipboard_read_image_data_url, clipboard_set_paused,
+    clipboard_toggle_pin, clipboard_write_item, clipboard_write_sensitive, device_reset_id,
+    diagnostics_export_zip, focus_main_window, gateway_request, load_persisted_shell_data,
+    pin_configure, pin_disable, pin_forgot_reset, pin_lock_now, pin_unlock, profile_delete,
+    profile_list, profile_probe, profile_save, profile_switch, shell_get_snapshot,
+    shell_set_close_behavior, shell_set_idle_lock_minutes, shell_set_locale, shell_set_theme,
+    shell_show_main_window, shortcuts_list, shortcuts_rebind, shortcuts_reset_defaults,
+    window_focus_main, window_hide_spotlight, window_hide_tray_popover, window_toggle_spotlight,
 };
 use crate::core::gateway::GatewayRuntime;
 use crate::core::pin_lock::PinLockManager;
 use crate::core::secrets::CredentialVault;
+use crate::core::shortcuts::{GlobalShortcutRegistry, WebBookmarkStore};
 use crate::core::state::{extract_deep_link_from_args, ShellRuntimeInit, ShellRuntimeState};
+use crate::core::tray::{
+    attach_window_lifecycle_hooks, dispatch_deep_link, is_linux_wayland_session,
+    register_startup_shortcuts, setup_system_tray,
+};
 use crate::core::vault::VaultManager;
 
 /// 启动 Tauri v2 桌面主壳。
@@ -43,6 +50,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let _ = focus_main_window(app);
             if let Some(deep_link) = extract_deep_link_from_args(&argv) {
+                dispatch_deep_link(app, &deep_link);
                 let _ = app.emit(EVENT_DEEP_LINK, deep_link);
             }
         }))
@@ -58,6 +66,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             None,
@@ -65,6 +74,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init());
+
+    // Linux Wayland 会话不加载 X11 全局热键后端，避免无 XWayland 时启动阻断
+    let builder = if is_linux_wayland_session() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_global_shortcut::Builder::new().build())
+    };
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_plugin_macos_permissions::init());
@@ -100,6 +116,9 @@ pub fn run() {
                 credentials.mode()
             );
 
+            let shortcut_registry = GlobalShortcutRegistry::from_persisted(&loaded.shortcuts);
+            let bookmark_store = WebBookmarkStore::from_persisted(loaded.web_bookmarks);
+
             app.manage(shell_state);
             app.manage(credentials);
             app.manage(gateway);
@@ -107,6 +126,19 @@ pub fn run() {
             app.manage(PinLockManager::default());
             app.manage(SensitiveClipboardExemption::default());
             app.manage(CaptureSessionState::default());
+            app.manage(shortcut_registry);
+            app.manage(bookmark_store);
+
+            // 绑定主窗关闭最小化托盘与预热浮窗（Spotlight / TrayPopover）失焦自动隐藏
+            attach_window_lifecycle_hooks(app_handle);
+
+            // 初始化系统托盘与原生右键菜单（非阻断，无桌面托盘环境记录告警即可）
+            if let Err(err) = setup_system_tray(app_handle) {
+                log::warn!("系统托盘初始化跳过（可能为无托盘桌面环境）: {err}");
+            }
+
+            // 启动期逐条非阻断注册 3 组默认全局热键
+            register_startup_shortcuts(app_handle);
 
             // 启动纯本地零上云低功耗后台剪贴板监控线程
             spawn_clipboard_watcher(app_handle.clone());
@@ -118,12 +150,13 @@ pub fn run() {
                 let _ = main_window.set_decorations(false);
             }
 
-            // 监听运行期深度链接唤起（macOS / Linux / Windows 统一转发至前端事件总线）
+            // 监听运行期深度链接唤起（macOS / Linux / Windows 统一校验分发并转发至前端事件总线）
             let deep_link_handle = app_handle.clone();
             app.deep_link().on_open_url(move |event| {
-                let _ = focus_main_window(&deep_link_handle);
                 for url in event.urls() {
-                    let _ = deep_link_handle.emit(EVENT_DEEP_LINK, url.to_string());
+                    let uri = url.to_string();
+                    dispatch_deep_link(&deep_link_handle, &uri);
+                    let _ = deep_link_handle.emit(EVENT_DEEP_LINK, uri);
                 }
             });
 
@@ -169,6 +202,17 @@ pub fn run() {
             capture_save_png,
             capture_cancel,
             capture_open_screen_recording_settings,
+            window_focus_main,
+            window_toggle_spotlight,
+            window_hide_spotlight,
+            window_hide_tray_popover,
+            shortcuts_list,
+            shortcuts_rebind,
+            shortcuts_reset_defaults,
+            bookmarks_list,
+            bookmarks_save,
+            bookmarks_delete,
+            app_quit,
             auth_save_recovery_codes_txt,
         ])
         .run(tauri::generate_context!())

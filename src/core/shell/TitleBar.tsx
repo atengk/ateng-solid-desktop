@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   Building2,
+  Command,
   Copy,
   Lock,
   LogOut,
@@ -23,6 +24,7 @@ import {
   openMacScreenRecordingSettings,
   startScreenCapture,
   toggleMaximizeCurrentWindow,
+  toggleSpotlightWindow,
 } from '@/bridge';
 import type { ExtensionTopBarWidgetSlot } from '@/app/extension-wiring';
 import { SolidBrandMark } from '@/core/components/SolidBrandMark';
@@ -210,17 +212,29 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
       {/* 右侧：全局截屏（不依赖登录） + 扩展顶栏微标 + 锁屏键 + 登录用户退出 + Windows/Linux 原生窗口控制键 */}
       <div className="flex shrink-0 items-center gap-1.5">
         {runtimeMode === 'tauri' ? (
-          <button
-            type="button"
-            data-testid="titlebar-capture-btn"
-            disabled={capturing}
-            title="全局截屏与选区标注（纯本地，无需登录）"
-            aria-label="全局截屏与选区标注"
-            onClick={() => void handleStartCapture()}
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[4px] text-ink-secondary transition-colors hover:bg-subtle hover:text-brand disabled:opacity-50"
-          >
-            <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <>
+            <button
+              type="button"
+              data-testid="titlebar-spotlight-btn"
+              title="呼出全局 Spotlight 命令面板 (Ctrl/Cmd+K)"
+              aria-label="呼出全局 Spotlight 命令面板"
+              onClick={() => void toggleSpotlightWindow()}
+              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[4px] text-ink-secondary transition-colors hover:bg-subtle hover:text-brand"
+            >
+              <Command className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              data-testid="titlebar-capture-btn"
+              disabled={capturing}
+              title="全局截屏与选区标注（纯本地，无需登录）"
+              aria-label="全局截屏与选区标注"
+              onClick={() => void handleStartCapture()}
+              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[4px] text-ink-secondary transition-colors hover:bg-subtle hover:text-brand disabled:opacity-50"
+            >
+              <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </>
         ) : null}
 
         {isSignedIn

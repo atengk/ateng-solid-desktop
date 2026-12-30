@@ -1,4 +1,4 @@
-import { Archive, Puzzle, ShieldCheck, Sliders, UserRound } from 'lucide-react';
+import { Archive, Keyboard, Puzzle, ShieldCheck, Sliders, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { ExtensionSettingsSectionSlot } from '@/app/extension-wiring';
@@ -8,6 +8,7 @@ import { AccountDeviceSettingsPanel } from './settings/AccountDeviceSettingsPane
 import { DiagnosticsAboutPanel } from './settings/DiagnosticsAboutPanel';
 import { GeneralSettingsPanel } from './settings/GeneralSettingsPanel';
 import { SecurityLockSettingsPanel } from './settings/SecurityLockSettingsPanel';
+import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel';
 
 /**
  * 纯内核常驻「系统设置」左侧分栏 + 右侧详情主视图。
@@ -22,7 +23,7 @@ export interface CoreSettingsViewProps {
   settingsSections: readonly ExtensionSettingsSectionSlot[];
 }
 
-type CoreTabId = 'general' | 'account' | 'security' | 'diagnostics';
+type CoreTabId = 'general' | 'account' | 'security' | 'shortcuts' | 'diagnostics';
 
 const CORE_TABS: ReadonlyArray<{
   id: CoreTabId;
@@ -32,6 +33,7 @@ const CORE_TABS: ReadonlyArray<{
   { id: 'general', label: '常规与外观', icon: Sliders },
   { id: 'account', label: '账号与设备', icon: UserRound },
   { id: 'security', label: '安全与锁屏', icon: ShieldCheck },
+  { id: 'shortcuts', label: '全局快捷键', icon: Keyboard },
   { id: 'diagnostics', label: '诊断与关于', icon: Archive },
 ];
 
@@ -115,6 +117,8 @@ export function CoreSettingsView({ settingsSections }: CoreSettingsViewProps) {
             <AccountDeviceSettingsPanel />
           ) : activeTab === 'security' ? (
             <SecurityLockSettingsPanel />
+          ) : activeTab === 'shortcuts' ? (
+            <ShortcutsSettingsPanel />
           ) : activeTab === 'diagnostics' ? (
             <DiagnosticsAboutPanel />
           ) : activeExtSection ? (

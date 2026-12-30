@@ -16,8 +16,17 @@ pub const URL_SCHEME: &str = "solid-desktop";
 /// 主工作台窗口标签
 pub const MAIN_WINDOW_LABEL: &str = "main";
 
+/// 预热全局命令面板浮窗标签
+pub const SPOTLIGHT_WINDOW_LABEL: &str = "spotlight";
+
+/// 预热系统托盘贴靠弹层标签
+pub const TRAY_POPOVER_WINDOW_LABEL: &str = "tray-popover";
+
 /// 全局截屏选区标注覆盖窗标签（按需创建、用毕销毁）
 pub const CAPTURE_OVERLAY_LABEL: &str = "capture-overlay";
+
+/// 系统托盘图标唯一标识
+pub const TRAY_ICON_ID: &str = "solid-desktop-tray";
 
 /// 辅助浮窗白名单：显式排除 `tauri-plugin-window-state` 几何持久化，防副窗闪位
 pub const AUXILIARY_WINDOW_DENYLIST: &[&str] = &["spotlight", "tray-popover", "capture-overlay"];
@@ -33,3 +42,6 @@ pub const EVENT_SESSION_EXPIRED: &str = "solid://session-expired";
 
 /// 本地剪贴板历史新增或变更广播事件名（仅本机内部分发，零上云）
 pub const EVENT_CLIPBOARD_CHANGED: &str = "solid://clipboard-changed";
+
+/// 跨窗口/托盘/热键主窗路由跳转广播事件名
+pub const EVENT_NAVIGATE: &str = "solid://navigate";

@@ -1,7 +1,7 @@
 import { ClipboardList, ExternalLink, LayoutGrid, Puzzle, Settings } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { toast } from 'sonner';
-import { openSafeExternalUrl } from '@/bridge';
+import { buildSafeWebAdminBookmarkUrl, openSafeExternalUrl } from '@/bridge';
 import type { ExtensionNavSlot } from '@/app/extension-wiring';
 import { BRAND_CONFIG } from '@/core/config/brand';
 import { translate } from '@/core/i18n';
@@ -35,7 +35,7 @@ export function NavRail({ extensionNavItems }: NavRailProps) {
       return;
     }
     try {
-      await openSafeExternalUrl(targetUrl);
+      await openSafeExternalUrl(buildSafeWebAdminBookmarkUrl(targetUrl, '/'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     }

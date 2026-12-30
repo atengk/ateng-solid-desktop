@@ -26,6 +26,24 @@ export {
   toggleClipboardPin,
   writeClipboardItemToSystem,
 } from './clipboard';
+export {
+  DEFAULT_WEB_BOOKMARKS,
+  buildSafeWebAdminBookmarkUrl,
+  deleteWebBookmark,
+  focusMainWindow,
+  hideSpotlightWindow,
+  hideTrayPopoverWindow,
+  listGlobalShortcuts,
+  listWebBookmarks,
+  parseDeepLinkUri,
+  quitDesktopApp,
+  rebindGlobalShortcut,
+  resetGlobalShortcuts,
+  sanitizeWebBookmarkPath,
+  saveWebBookmark,
+  toggleSpotlightWindow,
+  type ParsedDeepLink,
+} from './desktop';
 export { SOLID_EVENTS, listenTauriEvent, useTauriEvent, type SolidEventName } from './events';
 export {
   bootstrapDesktopSession,
@@ -116,7 +134,12 @@ export {
   type ProfileRegistryData,
   type SanitizedLoginResult,
   type SaveConnectionProfileInput,
+  type SaveWebBookmarkInput,
   type SendOtpRequest,
   type SendOtpVO,
   type ShellSnapshot,
+  type ShortcutAction,
+  type ShortcutBindingVO,
+  type ShortcutStatus,
+  type WebBookmark,
 } from './types';

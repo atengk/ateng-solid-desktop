@@ -19,6 +19,8 @@ export const SOLID_EVENTS = {
   SESSION_EXPIRED: 'solid://session-expired',
   /** 本地剪贴板历史新增或变更广播（纯本机分发） */
   CLIPBOARD_CHANGED: 'solid://clipboard-changed',
+  /** 托盘菜单、全局热键或单实例深链触发的主窗站内导航指令 */
+  NAVIGATE: 'solid://navigate',
 } as const;
 
 export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];

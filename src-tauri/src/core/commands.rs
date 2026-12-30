@@ -20,8 +20,9 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_store::StoreExt;
 
 use super::brand::{
-    CAPTURE_OVERLAY_LABEL, EVENT_CLIPBOARD_CHANGED, EVENT_SESSION_EXPIRED, EVENT_STATE_CHANGED,
-    MAIN_WINDOW_LABEL, PREFERENCES_STORE_FILE,
+    CAPTURE_OVERLAY_LABEL, EVENT_CLIPBOARD_CHANGED, EVENT_NAVIGATE, EVENT_SESSION_EXPIRED,
+    EVENT_STATE_CHANGED, MAIN_WINDOW_LABEL, PREFERENCES_STORE_FILE, SPOTLIGHT_WINDOW_LABEL,
+    TRAY_POPOVER_WINDOW_LABEL,
 };
 use super::capture::{
     save_captured_png, CaptureError, CaptureSessionMeta, CaptureSessionState, XcapCaptureBackend,
@@ -45,8 +46,15 @@ use super::profile::{
     SaveConnectionProfileInput,
 };
 use super::secrets::CredentialVault;
+use super::shortcuts::{
+    GlobalShortcutRegistry, PersistedShortcutConfig, SaveWebBookmarkInput, ShortcutAction,
+    ShortcutBindingVO, WebBookmark, WebBookmarkStore,
+};
 use super::state::{
     AuthStatus, CloseBehavior, LocaleMode, ShellRuntimeState, ShellSnapshot, ThemeMode,
+};
+use super::tray::{
+    hide_auxiliary_window, toggle_spotlight_on_cursor_monitor, TauriShortcutRegistrar,
 };
 use super::vault::{VaultManager, VaultScope};
 
@@ -56,6 +64,8 @@ const KEY_CLOSE_BEHAVIOR: &str = "closeBehavior";
 const KEY_IDLE_LOCK_MINUTES: &str = "idleLockMinutes";
 const KEY_DEVICE_ID: &str = "deviceId";
 const KEY_PROFILES: &str = "connectionProfiles";
+const KEY_SHORTCUTS: &str = "globalShortcuts";
+const KEY_WEB_BOOKMARKS: &str = "webBookmarks";
 
 /// 启动阶段从非敏 Store 加载的全部偏好快照
 pub struct LoadedShellPreferences {
@@ -65,6 +75,8 @@ pub struct LoadedShellPreferences {
     pub idle_lock_minutes: u32,
     pub device_id: String,
     pub profiles: ProfileRegistryData,
+    pub shortcuts: PersistedShortcutConfig,
+    pub web_bookmarks: Vec<WebBookmark>,
 }
 
 /// 离线 PIN 解锁响应（携带最新全局快照便于前端一步同步）
@@ -93,6 +105,8 @@ pub fn load_persisted_shell_data(app: &AppHandle) -> LoadedShellPreferences {
             idle_lock_minutes: 15,
             device_id: generate_device_id(),
             profiles,
+            shortcuts: PersistedShortcutConfig::default(),
+            web_bookmarks: Vec::new(),
         };
     };
 
@@ -146,6 +160,16 @@ pub fn load_persisted_shell_data(app: &AppHandle) -> LoadedShellPreferences {
         dirty = true;
     }
 
+    let shortcuts = store
+        .get(KEY_SHORTCUTS)
+        .and_then(|v| serde_json::from_value::<PersistedShortcutConfig>(v).ok())
+        .unwrap_or_default();
+
+    let web_bookmarks = store
+        .get(KEY_WEB_BOOKMARKS)
+        .and_then(|v| serde_json::from_value::<Vec<WebBookmark>>(v).ok())
+        .unwrap_or_default();
+
     if dirty {
         let _ = store.save();
     }
@@ -157,6 +181,8 @@ pub fn load_persisted_shell_data(app: &AppHandle) -> LoadedShellPreferences {
         idle_lock_minutes,
         device_id,
         profiles,
+        shortcuts,
+        web_bookmarks,
     }
 }
 
@@ -1197,6 +1223,109 @@ pub async fn capture_open_screen_recording_settings() -> Result<(), String> {
             .spawn();
     }
     Ok(())
+}
+
+/// 唤起并聚焦主工作台窗口，可选同时导航至站内路由（如 `/main/settings`）
+#[tauri::command]
+pub fn window_focus_main(app: AppHandle, route: Option<String>) -> Result<(), String> {
+    let _ = hide_auxiliary_window(&app, TRAY_POPOVER_WINDOW_LABEL);
+    let _ = hide_auxiliary_window(&app, SPOTLIGHT_WINDOW_LABEL);
+    focus_main_window(&app)?;
+    if let Some(path) = route
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| p.starts_with('/'))
+    {
+        let _ = app.emit(EVENT_NAVIGATE, path);
+    }
+    Ok(())
+}
+
+/// 在当前鼠标所在屏居中唤出或隐藏预热 `Spotlight` 浮窗
+#[tauri::command]
+pub fn window_toggle_spotlight(app: AppHandle) -> Result<(), String> {
+    let _ = hide_auxiliary_window(&app, TRAY_POPOVER_WINDOW_LABEL);
+    toggle_spotlight_on_cursor_monitor(&app)
+}
+
+/// 隐藏预热 `Spotlight` 浮窗（绝不销毁以保持瞬时唤醒）
+#[tauri::command]
+pub fn window_hide_spotlight(app: AppHandle) -> Result<(), String> {
+    hide_auxiliary_window(&app, SPOTLIGHT_WINDOW_LABEL)
+}
+
+/// 隐藏预热系统托盘弹层
+#[tauri::command]
+pub fn window_hide_tray_popover(app: AppHandle) -> Result<(), String> {
+    hide_auxiliary_window(&app, TRAY_POPOVER_WINDOW_LABEL)
+}
+
+/// 列出全部 3 组全局快捷键当前绑定与系统注册态（`registered | conflict | unsupported`）
+#[tauri::command]
+pub fn shortcuts_list(registry: State<'_, GlobalShortcutRegistry>) -> Vec<ShortcutBindingVO> {
+    registry.list()
+}
+
+/// 改绑指定全局快捷键并持久化至非敏感偏好存储
+#[tauri::command]
+pub fn shortcuts_rebind(
+    app: AppHandle,
+    registry: State<'_, GlobalShortcutRegistry>,
+    action: ShortcutAction,
+    accelerator: String,
+) -> Result<Vec<ShortcutBindingVO>, String> {
+    let registrar = TauriShortcutRegistrar::new(&app);
+    let updated = registry.rebind(action, &accelerator, &registrar)?;
+    persist_store_value(&app, KEY_SHORTCUTS, json!(registry.to_persisted()))?;
+    Ok(updated)
+}
+
+/// 一键恢复全部 3 组全局快捷键为默认组合并重新注册
+#[tauri::command]
+pub fn shortcuts_reset_defaults(
+    app: AppHandle,
+    registry: State<'_, GlobalShortcutRegistry>,
+) -> Result<Vec<ShortcutBindingVO>, String> {
+    let registrar = TauriShortcutRegistrar::new(&app);
+    let updated = registry.reset_defaults(&registrar);
+    persist_store_value(&app, KEY_SHORTCUTS, json!(registry.to_persisted()))?;
+    Ok(updated)
+}
+
+/// 列出全部 Web 后台快捷书签（内置 3 项 + 员工本地自定义书签）
+#[tauri::command]
+pub fn bookmarks_list(store: State<'_, WebBookmarkStore>) -> Vec<WebBookmark> {
+    store.list_all()
+}
+
+/// 新增或更新自定义 Web 后台快捷书签（严格校验路径无 `satoken-admin`）
+#[tauri::command]
+pub fn bookmarks_save(
+    app: AppHandle,
+    store: State<'_, WebBookmarkStore>,
+    input: SaveWebBookmarkInput,
+) -> Result<Vec<WebBookmark>, String> {
+    let updated = store.upsert(input)?;
+    persist_store_value(&app, KEY_WEB_BOOKMARKS, json!(store.custom_snapshot()))?;
+    Ok(updated)
+}
+
+/// 删除指定自定义 Web 后台书签（内置默认书签受保护不可删除）
+#[tauri::command]
+pub fn bookmarks_delete(
+    app: AppHandle,
+    store: State<'_, WebBookmarkStore>,
+    id: String,
+) -> Result<Vec<WebBookmark>, String> {
+    let updated = store.delete(&id)?;
+    persist_store_value(&app, KEY_WEB_BOOKMARKS, json!(store.custom_snapshot()))?;
+    Ok(updated)
+}
+
+/// 优雅退出整个桌面应用进程（供托盘弹层退出动作调用）
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    app.exit(0);
 }
 
 /// 将 MFA 首绑一次性 8 组恢复码安全另存为纯文本 `.txt` 文件

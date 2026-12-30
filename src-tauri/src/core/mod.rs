@@ -14,5 +14,7 @@ pub mod gateway;
 pub mod pin_lock;
 pub mod profile;
 pub mod secrets;
+pub mod shortcuts;
 pub mod state;
+pub mod tray;
 pub mod vault;

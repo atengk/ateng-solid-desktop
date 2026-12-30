@@ -5,14 +5,12 @@ import { Toaster } from 'sonner';
 import { resolveActiveExtensions } from '@/app/extension-wiring';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
-import {
-  SpotlightPlaceholderView,
-  TrayPopoverPlaceholderView,
-} from '@/core/views/AuxiliaryWindowPlaceholder';
-import { CoreClipboardView } from '@/core/views/CoreClipboardView';
 import { CaptureOverlayView } from '@/core/views/CaptureOverlayView';
+import { CoreClipboardView } from '@/core/views/CoreClipboardView';
 import { CoreHomeView } from '@/core/views/CoreHomeView';
 import { CoreSettingsView } from '@/core/views/CoreSettingsView';
+import { SpotlightView } from '@/core/views/SpotlightView';
+import { TrayPopoverView } from '@/core/views/TrayPopoverView';
 
 /**
  * 桌面工作台单前端 Bundle 根应用组件。
@@ -85,8 +83,14 @@ export function App() {
             })}
             <Route path="*" element={<Navigate to="/main/home" replace />} />
           </Route>
-          <Route path="/spotlight" element={<SpotlightPlaceholderView />} />
-          <Route path="/tray-popover" element={<TrayPopoverPlaceholderView />} />
+          <Route
+            path="/spotlight"
+            element={<SpotlightView spotlightProviders={wiring.spotlightProviders} />}
+          />
+          <Route
+            path="/tray-popover"
+            element={<TrayPopoverView trayFeeds={wiring.trayFeeds} />}
+          />
           <Route
             path="/capture-overlay"
             element={<CaptureOverlayView captureActions={wiring.captureActions} />}

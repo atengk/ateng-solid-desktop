@@ -200,6 +200,14 @@ impl ShellRuntimeState {
             .clone()
     }
 
+    /// 读取当前主窗口关闭按钮行为策略
+    pub fn close_behavior(&self) -> CloseBehavior {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .close_behavior
+    }
+
     /// 读取当前是否处于 PIN 锁屏遮蔽态（供剪贴板监控与全局热键判定）
     pub fn is_pin_locked(&self) -> bool {
         self.inner

@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "core-tray",
-  "description": "系统托盘贴靠弹层最小权限（零文件系统写权限与零外部进程启动权限）",
+  "description": "预热系统托盘贴靠弹层最小权限（零文件系统写权限，仅窗口显隐与安全外链打开）",
   "windows": ["tray-popover"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",
     "core:window:allow-show",
-    "core:window:allow-set-focus"
+    "core:window:allow-set-focus",
+    "opener:default"
   ]
 }

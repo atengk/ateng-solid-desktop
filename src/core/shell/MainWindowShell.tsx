@@ -4,7 +4,10 @@ import { Outlet, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import {
   SOLID_EVENTS,
+  parseDeepLinkUri,
   showMainWindow,
+  startScreenCapture,
+  toggleSpotlightWindow,
   useTauriEvent,
   type ShellSnapshot,
 } from '@/bridge';
@@ -88,6 +91,25 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
     toast.warning('当前环境登录会话已失效，请重新登录');
   });
 
+  useTauriEvent<string>(SOLID_EVENTS.NAVIGATE, (route) => {
+    if (typeof route === 'string' && route.startsWith('/')) {
+      void navigate(route);
+    }
+  });
+
+  useTauriEvent<string>(SOLID_EVENTS.DEEP_LINK, (rawUri) => {
+    if (typeof rawUri !== 'string') return;
+    const target = parseDeepLinkUri(rawUri);
+    if (!target) return;
+    if (target.kind === 'navigate') {
+      void navigate(target.route);
+    } else if (target.kind === 'spotlight') {
+      void toggleSpotlightWindow().catch(() => {});
+    } else if (target.kind === 'capture') {
+      void startScreenCapture().catch(() => {});
+    }
+  });
+
   // 离线受控工作态下监听网络恢复事件，自动静默复核 `/admin/auth/info`
   useEffect(() => {
     if (authStatus !== 'offline' || typeof window === 'undefined') {
@@ -102,27 +124,43 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
     };
   }, [authStatus, retryOnlineHydration]);
 
-  // 窗口内快捷键：Cmd/Ctrl+Shift+L 立即锁屏、Cmd/Ctrl+, 直达设置
+  // 窗口内快捷键：Cmd/Ctrl+K（Spotlight）、Cmd/Ctrl+1~7（导航轨）、Cmd/Ctrl+Shift+L（锁屏）、Cmd/Ctrl+,（设置）
   useEffect(() => {
     if (!isWorkspaceAccessible || typeof window === 'undefined') {
       return;
     }
+    const navRoutes = [
+      '/main/home',
+      ...wiring.navItems.map((item) => item.path),
+      '/main/clipboard',
+      '/main/settings',
+    ];
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
       if (!mod) return;
-      if (event.shiftKey && event.key.toLowerCase() === 'l' && pinEnabled && !pinLocked) {
+      const lower = event.key.toLowerCase();
+      if (event.shiftKey && lower === 'l' && pinEnabled && !pinLocked) {
         event.preventDefault();
         void lockNow();
+      } else if (!event.shiftKey && lower === 'k' && !pinLocked) {
+        event.preventDefault();
+        void toggleSpotlightWindow().catch(() => {});
       } else if (!event.shiftKey && event.key === ',' && !pinLocked) {
         event.preventDefault();
         void navigate('/main/settings');
+      } else if (!event.shiftKey && !pinLocked && /^[1-7]$/.test(event.key)) {
+        const targetRoute = navRoutes[Number(event.key) - 1];
+        if (targetRoute) {
+          event.preventDefault();
+          void navigate(targetRoute);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isWorkspaceAccessible, pinEnabled, pinLocked, lockNow, navigate]);
+  }, [isWorkspaceAccessible, pinEnabled, pinLocked, lockNow, navigate, wiring.navItems]);
 
   // 闲置自动锁屏计时器
   useEffect(() => {
