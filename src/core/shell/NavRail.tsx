@@ -6,6 +6,7 @@ import {
   FolderUp,
   LayoutGrid,
   NotebookPen,
+  Printer,
   Puzzle,
   Settings,
 } from 'lucide-react';
@@ -43,6 +44,9 @@ function renderExtensionIcon(iconName: string) {
   }
   if (iconName === 'folder-up') {
     return <FolderUp className="h-[17px] w-[17px]" aria-hidden="true" />;
+  }
+  if (iconName === 'printer') {
+    return <Printer className="h-[17px] w-[17px]" aria-hidden="true" />;
   }
   return <Puzzle className="h-[17px] w-[17px]" aria-hidden="true" />;
 }

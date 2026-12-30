@@ -52,6 +52,9 @@ log = "0.4"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 xcap = { version = "0.11", features = ["wgc"] }
+# === EXT:DOCUMENT:START ===
+windows = { version = "0.62", features = ["Foundation", "Data_Pdf", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps"] }
+# === EXT:DOCUMENT:END ===
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 xcap = "0.11"
@@ -76,7 +79,5 @@ tauri-plugin-notification = "2"
 # === EXT:WORKFLOW:END ===
 # === EXT:FILE:START ===
 # === EXT:FILE:END ===
-# === EXT:DOCUMENT:START ===
-# === EXT:DOCUMENT:END ===
 # === EXT:TASK_CENTER:START ===
 # === EXT:TASK_CENTER:END ===

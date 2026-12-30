@@ -15,6 +15,7 @@ import { EXT_WORKFLOW_SLICE } from '@/modules/ext-workflow';
 import { EXT_FILE_SLICE } from '@/modules/ext-file';
 // === EXT:FILE:END ===
 // === EXT:DOCUMENT:START ===
+import { EXT_DOCUMENT_SLICE } from '@/modules/ext-document';
 // === EXT:DOCUMENT:END ===
 // === EXT:TASK_CENTER:START ===
 import { EXT_TASK_CENTER_SLICE } from '@/modules/ext-task-center';
@@ -235,6 +236,7 @@ export const REGISTERED_EXTENSION_SLICES: readonly DesktopExtensionSlice[] = [
   EXT_FILE_SLICE,
   // === EXT:FILE:END ===
   // === EXT:DOCUMENT:START ===
+  EXT_DOCUMENT_SLICE,
   // === EXT:DOCUMENT:END ===
   // === EXT:TASK_CENTER:START ===
   EXT_TASK_CENTER_SLICE,

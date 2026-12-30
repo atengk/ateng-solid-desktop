@@ -309,6 +309,11 @@ pub fn run() {
             crate::modules::ext_file::ext_file_download_personal,
             // === EXT:FILE:END ===
             // === EXT:DOCUMENT:START ===
+            crate::modules::ext_document::ext_document_list_printers,
+            crate::modules::ext_document::ext_document_fetch_preview_pdf,
+            crate::modules::ext_document::ext_document_native_print,
+            crate::modules::ext_document::ext_document_open_in_reader,
+            crate::modules::ext_document::ext_document_upload_local_pdf,
             // === EXT:DOCUMENT:END ===
             // === EXT:TASK_CENTER:START ===
             crate::modules::ext_task_center::ext_task_center_download_and_reveal,

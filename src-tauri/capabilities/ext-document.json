@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ext-document",
+  "description": "ext-document 文档套打预览、轻量 PDF 治理与零外挂本机直打最小权限能力集",
+  "windows": ["main"],
+  "permissions": [
+    "dialog:allow-open",
+    "opener:allow-open-path",
+    "opener:allow-open-url"
+  ]
+}

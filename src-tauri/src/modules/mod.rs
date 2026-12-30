@@ -20,6 +20,7 @@ pub mod ext_workflow;
 pub mod ext_file;
 // === EXT:FILE:END ===
 // === EXT:DOCUMENT:START ===
+pub mod ext_document;
 // === EXT:DOCUMENT:END ===
 // === EXT:TASK_CENTER:START ===
 pub mod ext_task_center;
