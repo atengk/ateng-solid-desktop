@@ -1,82 +1,73 @@
-@import 'tailwindcss';
-@import './tokens.css';
+@import "tailwindcss";
+@import "./tokens.css";
+
+/**
+ * 桌面工作台全局基础样式与 Tailwind v4 语义映射（--solid-desktop-*）。
+ * 包含原生模态 <dialog> 防背景滚动与 :user-invalid 交互后校验反馈规则。
+ *
+ * @author Ateng
+ * @since 2026-12-30
+ */
 
 @theme inline {
-  --color-canvas: var(--solid-desktop-canvas);
-  --color-surface: var(--solid-desktop-surface);
-  --color-elevated: var(--solid-desktop-elevated);
-  --color-rail: var(--solid-desktop-rail);
-  --color-subtle: var(--solid-desktop-subtle);
+  --color-brand: var(--solid-desktop-brand);
+  --color-brand-hover: var(--solid-desktop-brand-hover);
+  --color-brand-soft: var(--solid-desktop-brand-soft);
+  --color-brand-ink: var(--solid-desktop-brand-ink);
+  --color-canvas: var(--solid-desktop-bg-canvas);
+  --color-surface: var(--solid-desktop-bg-surface);
+  --color-rail: var(--solid-desktop-bg-rail);
+  --color-subtle: var(--solid-desktop-bg-subtle);
+  --color-border: var(--solid-desktop-border);
+  --color-border-light: var(--solid-desktop-border-light);
+  --color-border-muted: var(--solid-desktop-border-light);
   --color-ink: var(--solid-desktop-text-primary);
   --color-ink-regular: var(--solid-desktop-text-regular);
   --color-ink-secondary: var(--solid-desktop-text-secondary);
   --color-ink-muted: var(--solid-desktop-text-muted);
-  --color-brand: var(--solid-desktop-primary);
-  --color-brand-hover: var(--solid-desktop-primary-hover);
-  --color-brand-soft: var(--solid-desktop-primary-soft);
-  --color-brand-ink: var(--solid-desktop-primary-ink);
-  --color-border: var(--solid-desktop-border);
-  --color-border-light: var(--solid-desktop-border-light);
-  --color-border-strong: var(--solid-desktop-border-strong);
   --color-success: var(--solid-desktop-success);
-  --color-success-soft: var(--solid-desktop-success-soft);
   --color-warning: var(--solid-desktop-warning);
-  --color-warning-soft: var(--solid-desktop-warning-soft);
+  --color-warning-soft: color-mix(in srgb, var(--solid-desktop-warning) 12%, transparent);
   --color-danger: var(--solid-desktop-danger);
-  --color-danger-soft: var(--solid-desktop-danger-soft);
-  --font-sans: var(--solid-desktop-font-sans);
-  --font-mono: var(--solid-desktop-font-mono);
+  --color-danger-soft: color-mix(in srgb, var(--solid-desktop-danger) 12%, transparent);
 }
 
 html,
 body,
 #root {
   height: 100%;
+  width: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
-  font-family: var(--solid-desktop-font-sans);
-  font-size: 13px;
-  line-height: 1.5;
+  background-color: var(--solid-desktop-bg-canvas);
   color: var(--solid-desktop-text-regular);
-  background-color: var(--solid-desktop-canvas);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+    "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+input:user-invalid,
+textarea:user-invalid,
+select:user-invalid {
+  border-color: var(--solid-desktop-danger);
 }
 
-:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px var(--solid-desktop-surface),
-    0 0 0 4px var(--solid-desktop-primary);
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--solid-desktop-border);
+  border-radius: var(--solid-desktop-radius-lg);
+  background-color: var(--solid-desktop-bg-surface);
+  color: var(--solid-desktop-text-regular);
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.24);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-  }
-}
-
-/* 不支持标准 scrollbar-color 的旧版 WebKit 回退样式 */
-@supports not (scrollbar-color: auto) {
-  * {
-    scrollbar-width: auto;
-  }
-  *::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
-  }
-  *::-webkit-scrollbar-thumb {
-    background: var(--solid-desktop-scroll-thumb);
-    border-radius: 9999px;
-  }
-  *::-webkit-scrollbar-track {
-    background: var(--solid-desktop-scroll-track);
-  }
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
 }

@@ -4,5 +4,11 @@
 //! @since 2026-12-30
 
 pub mod brand;
+pub mod clipboard_guard;
 pub mod commands;
+pub mod device;
+pub mod gateway;
+pub mod profile;
+pub mod secrets;
 pub mod state;
+pub mod vault;

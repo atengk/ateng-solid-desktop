@@ -23,9 +23,13 @@ export interface NavRailProps {
 
 export function NavRail({ extensionNavItems }: NavRailProps) {
   const locale = useShellStore((s) => s.effectiveLocale);
+  const profiles = useShellStore((s) => s.profiles);
+  const activeProfileId = useShellStore((s) => s.activeProfileId);
+
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
 
   const handleOpenWebAdmin = async () => {
-    const targetUrl = BRAND_CONFIG.defaultWebAdminUrl.trim();
+    const targetUrl = (activeProfile?.webAdminUrl || BRAND_CONFIG.defaultWebAdminUrl || '').trim();
     if (!targetUrl) {
       toast.info(translate(locale, 'home.openWebAdminNoUrl'));
       return;

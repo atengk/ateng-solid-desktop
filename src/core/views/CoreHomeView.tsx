@@ -27,16 +27,20 @@ export function CoreHomeView({ focusCards, activeExtensionIds }: CoreHomeViewPro
   const appVersion = useShellStore((s) => s.appVersion);
   const urlScheme = useShellStore((s) => s.urlScheme);
   const effectiveLocale = useShellStore((s) => s.effectiveLocale);
+  const profiles = useShellStore((s) => s.profiles);
+  const activeProfileId = useShellStore((s) => s.activeProfileId);
 
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
   const t = (key: Parameters<typeof translate>[1]) => translate(effectiveLocale, key);
 
   const handleOpenWebAdmin = async () => {
-    if (!BRAND_CONFIG.defaultWebAdminUrl) {
+    const targetUrl = (activeProfile?.webAdminUrl || BRAND_CONFIG.defaultWebAdminUrl || '').trim();
+    if (!targetUrl) {
       toast.info(t('home.openWebAdminNoUrl'));
       return;
     }
     try {
-      await openSafeExternalUrl(BRAND_CONFIG.defaultWebAdminUrl);
+      await openSafeExternalUrl(targetUrl);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       toast.error(message);

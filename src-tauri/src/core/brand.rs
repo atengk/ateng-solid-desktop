@@ -4,7 +4,7 @@
 //! @author Ateng
 //! @since 2026-12-30
 
-/// Tauri Reverse-DNS 唯一应用标识
+/// Tauri Reverse-DNS 唯一应用标识（同时作为 OS Keyring Service 绑定名）
 pub const APP_IDENTIFIER: &str = "io.github.atengk.solid.desktop";
 
 /// 本地非敏感偏好存储文件名（落于应用数据目录，严禁写入令牌或敏感凭据）
@@ -24,3 +24,6 @@ pub const EVENT_STATE_CHANGED: &str = "solid://state-changed";
 
 /// 系统深度链接唤起转发事件名
 pub const EVENT_DEEP_LINK: &str = "solid://deep-link";
+
+/// 401 单飞会话失效全局广播事件名
+pub const EVENT_SESSION_EXPIRED: &str = "solid://session-expired";

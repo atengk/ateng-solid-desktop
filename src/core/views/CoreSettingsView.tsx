@@ -1,5 +1,7 @@
-import { Globe, Info, Monitor, Moon, Sun } from 'lucide-react';
+import { Globe, Info, LogOut, Monitor, Moon, Server, Sun } from 'lucide-react';
+import { toast } from 'sonner';
 import type { ExtensionSettingsSectionSlot } from '@/app/extension-wiring';
+import { normalizeDesktopApiError } from '@/bridge';
 import { BRAND_CONFIG } from '@/core/config/brand';
 import { translate, type LocaleMode } from '@/core/i18n';
 import { useShellStore } from '@/core/state/shell-store';
@@ -8,8 +10,8 @@ import { Button } from '@/core/ui/Button';
 
 /**
  * 纯内核常驻「系统设置」视图。
- * 提供三态主题（跟随系统时动态标示当前浅色/深色）、三态双语（system/zh-CN/en-US）切换、
- * 工程四域标识展示及扩展设置分组槽位渲染。
+ * 提供三态主题、三态双语切换、当前连接配置/终端指纹/密钥环运行态查看、安全退出登录，
+ * 以及受双重门控激活的扩展设置分组槽位。
  *
  * @author Ateng
  * @since 2026-12-30
@@ -26,9 +28,17 @@ export function CoreSettingsView({ settingsSections }: CoreSettingsViewProps) {
   const effectiveLocale = useShellStore((s) => s.effectiveLocale);
   const appVersion = useShellStore((s) => s.appVersion);
   const urlScheme = useShellStore((s) => s.urlScheme);
+  const deviceId = useShellStore((s) => s.deviceId);
+  const keyringMode = useShellStore((s) => s.keyringMode);
+  const profiles = useShellStore((s) => s.profiles);
+  const activeProfileId = useShellStore((s) => s.activeProfileId);
+  const currentUser = useShellStore((s) => s.currentUser);
   const updateThemeMode = useShellStore((s) => s.updateThemeMode);
   const updateLocaleMode = useShellStore((s) => s.updateLocaleMode);
+  const setProfileModalOpen = useShellStore((s) => s.setProfileModalOpen);
+  const logout = useShellStore((s) => s.logout);
 
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
   const t = (key: Parameters<typeof translate>[1]) => translate(effectiveLocale, key);
 
   const systemThemeLabel = systemPrefersDark
@@ -51,12 +61,62 @@ export function CoreSettingsView({ settingsSections }: CoreSettingsViewProps) {
     { value: 'en-US', label: t('settings.localeEn') },
   ];
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+      toast.success('已安全退出桌面登录会话');
+    } catch (err) {
+      toast.error(normalizeDesktopApiError(err).msg);
+    }
+  };
+
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <header>
         <h1 className="text-lg font-semibold tracking-tight text-ink">{t('settings.title')}</h1>
         <p className="mt-1 text-xs text-ink-secondary">{t('settings.subtitle')}</p>
       </header>
+
+      <section className="rounded-[var(--solid-desktop-radius-lg)] border border-border bg-surface p-4 shadow-xs">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+            <Server className="h-4 w-4 text-brand" aria-hidden="true" />
+            <span>{t('settings.connectionSection')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setProfileModalOpen(true)}
+            >
+              {t('titlebar.manageProfiles')}
+            </Button>
+            {currentUser ? (
+              <Button type="button" variant="danger" size="sm" onClick={() => void handleLogout()}>
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('titlebar.logout')}</span>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <dl className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-2 rounded-[var(--solid-desktop-radius-md)] bg-subtle px-3 py-2">
+            <dt className="text-ink-muted">当前环境</dt>
+            <dd className="truncate font-medium text-ink">
+              {activeProfile ? `${activeProfile.name} (${activeProfile.apiBaseUrl})` : '未配置'}
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-[var(--solid-desktop-radius-md)] bg-subtle px-3 py-2">
+            <dt className="text-ink-muted">密钥环模式</dt>
+            <dd className="font-mono font-medium text-ink">{keyringMode}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-[var(--solid-desktop-radius-md)] bg-subtle px-3 py-2 sm:col-span-2">
+            <dt className="shrink-0 text-ink-muted">X-Device-Id</dt>
+            <dd className="truncate font-mono font-medium text-ink">{deviceId || '-'}</dd>
+          </div>
+        </dl>
+      </section>
 
       <section className="rounded-[var(--solid-desktop-radius-lg)] border border-border bg-surface p-4 shadow-xs">
         <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-ink">

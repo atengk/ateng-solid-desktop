@@ -11,10 +11,12 @@ import { isTauriRuntime } from './runtime';
  */
 
 export const SOLID_EVENTS = {
-  /** Rust 单一状态真源变更广播（主题、双语、锁定态等同步全窗口） */
+  /** Rust 单一状态真源变更广播（主题、双语、连接配置与认证态同步全窗口） */
   STATE_CHANGED: 'solid://state-changed',
   /** 单实例或系统深度链接回调广播 */
   DEEP_LINK: 'solid://deep-link',
+  /** 401 单飞会话失效全局广播 */
+  SESSION_EXPIRED: 'solid://session-expired',
 } as const;
 
 export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];

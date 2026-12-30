@@ -4,11 +4,8 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { BRAND_CONFIG } from '@/core/config/brand';
 import type { LocaleMode } from '@/core/i18n/messages';
 import type { ThemeMode } from '@/core/theme/theme';
-import {
-  detectFallbackPlatform,
-  isTauriRuntime,
-  type HostPlatform,
-} from './runtime';
+import { detectFallbackPlatform, isTauriRuntime } from './runtime';
+import type { ShellSnapshot } from './types';
 
 /**
  * 桌面原生主窗壳与全局状态真源 IPC 桥接层。
@@ -18,19 +15,6 @@ import {
  * @author Ateng
  * @since 2026-12-30
  */
-
-export interface ShellSnapshot {
-  /** 外观主题模式（跟随系统 / 浅色 / 深色） */
-  themeMode: ThemeMode;
-  /** 界面双语模式（跟随系统 / 简体中文 / 英文） */
-  localeMode: LocaleMode;
-  /** 宿主操作系统类型 */
-  platform: HostPlatform;
-  /** 应用版本号 */
-  appVersion: string;
-  /** 自定义深度链接协议头 */
-  urlScheme: string;
-}
 
 const BROWSER_THEME_KEY = `${BRAND_CONFIG.storagePrefix}:theme`;
 const BROWSER_LOCALE_KEY = `${BRAND_CONFIG.storagePrefix}:locale`;
@@ -78,6 +62,8 @@ export async function getShellSnapshot(): Promise<ShellSnapshot> {
       platform: detectFallbackPlatform(),
       appVersion: '0.1.0',
       urlScheme: BRAND_CONFIG.urlScheme,
+      keyringMode: 'memory_fallback',
+      isDebugBuild: import.meta.env.DEV,
     };
   }
   return invoke<ShellSnapshot>('shell_get_snapshot');

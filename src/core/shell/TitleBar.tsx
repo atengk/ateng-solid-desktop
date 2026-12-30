@@ -1,7 +1,19 @@
-import { Copy, Minus, Square, X } from 'lucide-react';
+import {
+  Building2,
+  Copy,
+  LogOut,
+  Minus,
+  Server,
+  ShieldAlert,
+  Square,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import {
   closeCurrentWindow,
+  isInsecureLanHttpUrl,
   minimizeCurrentWindow,
+  normalizeDesktopApiError,
   toggleMaximizeCurrentWindow,
 } from '@/bridge';
 import type { ExtensionTopBarWidgetSlot } from '@/app/extension-wiring';
@@ -13,7 +25,8 @@ import { useShellStore } from '@/core/state/shell-store';
 /**
  * 42px 跨平台原生风格标题栏：
  * - macOS 启用原生 `titleBarStyle: "Overlay"`，左侧保留 76px 真交通灯安全距，严禁前端假绘圆点；
- * - Windows / Linux 采用无边框自定义标题栏并提供右侧最小化 / 最大化还原 / 关闭窗口控制键。
+ * - Windows / Linux 采用无边框自定义标题栏并提供右侧最小化 / 最大化还原 / 关闭窗口控制键；
+ * - 集成多环境一键切换入口、内网明文 HTTP 安全警示徽章、非默认租户归属标识条与退出登录操作。
  *
  * @author Ateng
  * @since 2026-12-30
@@ -30,6 +43,19 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
   const isMaximized = useShellStore((s) => s.isMaximized);
   const setIsMaximized = useShellStore((s) => s.setIsMaximized);
   const locale = useShellStore((s) => s.effectiveLocale);
+  const profiles = useShellStore((s) => s.profiles);
+  const activeProfileId = useShellStore((s) => s.activeProfileId);
+  const authStatus = useShellStore((s) => s.authStatus);
+  const currentUser = useShellStore((s) => s.currentUser);
+  const setProfileModalOpen = useShellStore((s) => s.setProfileModalOpen);
+  const logout = useShellStore((s) => s.logout);
+
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
+  const insecureHttp = activeProfile ? isInsecureLanHttpUrl(activeProfile.apiBaseUrl) : false;
+  const isSignedIn = authStatus === 'authenticated' || authStatus === 'offline';
+  const showOwnerTenantBadge = Boolean(
+    isSignedIn && currentUser && currentUser.tenantId && currentUser.tenantId !== '0',
+  );
 
   const isMac = platform === 'macos';
   const showWindowControls = !isMac && runtimeMode === 'tauri';
@@ -39,54 +65,121 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
     setIsMaximized(next);
   };
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+      toast.success('已安全退出桌面登录会话');
+    } catch (err) {
+      toast.error(normalizeDesktopApiError(err).msg);
+    }
+  };
+
   return (
     <header
       data-testid="desktop-titlebar"
       data-tauri-drag-region
       className="flex h-[42px] shrink-0 items-center justify-between border-b border-border bg-surface px-3 select-none"
     >
-      {/* 左侧：macOS 真交通灯 76px 安全距 + 品牌主标与运行态徽章 */}
+      {/* 左侧：macOS 真交通灯 76px 安全距 + 品牌主标 + 环境/租户安全徽章 */}
       <div
         data-tauri-drag-region
-        className={`flex min-w-0 items-center gap-2.5 ${isMac && runtimeMode === 'tauri' ? 'pl-[76px]' : ''}`}
+        className={`flex min-w-0 items-center gap-2 ${isMac && runtimeMode === 'tauri' ? 'pl-[76px]' : ''}`}
       >
-        <div className="flex items-center gap-2 text-ink">
+        <div className="flex shrink-0 items-center gap-2 text-ink">
           <SolidBrandMark size={18} />
           <span className="truncate text-[13px] font-semibold tracking-tight">
             {BRAND_CONFIG.shortName}
           </span>
         </div>
 
+        <button
+          type="button"
+          data-testid="titlebar-profile-trigger"
+          title={translate(locale, 'titlebar.manageProfiles')}
+          onClick={() => setProfileModalOpen(true)}
+          className="inline-flex max-w-[180px] cursor-pointer items-center gap-1 rounded-full border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-brand hover:text-ink"
+        >
+          <Server className="h-3 w-3 shrink-0 text-brand" aria-hidden="true" />
+          <span className="truncate">
+            {activeProfile ? activeProfile.name : translate(locale, 'titlebar.noProfile')}
+          </span>
+        </button>
+
+        {insecureHttp ? (
+          <span
+            data-testid="titlebar-insecure-http-badge"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning/40 bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning"
+          >
+            <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+            <span>{translate(locale, 'titlebar.insecureHttpBadge')}</span>
+          </span>
+        ) : null}
+
+        {showOwnerTenantBadge && currentUser ? (
+          <span
+            data-testid="owner-tenant-badge"
+            className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded-full border border-border bg-subtle px-2 py-0.5 text-[10px] font-medium text-ink-regular"
+          >
+            <Building2 className="h-3 w-3 shrink-0 text-brand" aria-hidden="true" />
+            <span className="truncate">
+              {translate(locale, 'titlebar.ownerTenantBadge')}:{' '}
+              {currentUser.tenantName || currentUser.tenantId}
+            </span>
+          </span>
+        ) : null}
+
         <span
           data-testid="runtime-mode-pill"
-          className="inline-flex items-center rounded-full border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-secondary"
+          className="hidden items-center rounded-full border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-secondary lg:inline-flex"
         >
           {runtimeMode === 'tauri'
             ? translate(locale, 'titlebar.tauriNative')
             : translate(locale, 'titlebar.browserPreview')}
         </span>
 
-        <span
-          data-testid="extension-mode-pill"
-          className="inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand tabular-nums"
-        >
-          {activeExtensionCount === 0
-            ? translate(locale, 'titlebar.pureKernelBadge')
-            : `${translate(locale, 'titlebar.extensionsCount')} ${activeExtensionCount}`}
-        </span>
+        {isSignedIn ? (
+          <span
+            data-testid="extension-mode-pill"
+            className="hidden items-center rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand tabular-nums md:inline-flex"
+          >
+            {activeExtensionCount === 0
+              ? translate(locale, 'titlebar.pureKernelBadge')
+              : `${translate(locale, 'titlebar.extensionsCount')} ${activeExtensionCount}`}
+          </span>
+        ) : null}
       </div>
 
-      {/* 右侧：扩展顶栏微标槽位 + Windows/Linux 原生窗口控制键 */}
-      <div className="flex items-center gap-1">
-        {topBarWidgets.map((widget) => {
-          const WidgetComp = widget.component;
-          return <WidgetComp key={widget.id} />;
-        })}
+      {/* 右侧：扩展顶栏微标 + 登录用户退出 + Windows/Linux 原生窗口控制键 */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        {isSignedIn
+          ? topBarWidgets.map((widget) => {
+              const WidgetComp = widget.component;
+              return <WidgetComp key={widget.id} />;
+            })
+          : null}
+
+        {isSignedIn && currentUser ? (
+          <div className="flex items-center gap-1.5 pl-1">
+            <span className="max-w-[100px] truncate text-[11px] font-medium text-ink-regular">
+              {currentUser.nickname || currentUser.username}
+            </span>
+            <button
+              type="button"
+              data-testid="titlebar-logout-btn"
+              title={translate(locale, 'titlebar.logout')}
+              aria-label={translate(locale, 'titlebar.logout')}
+              onClick={() => void handleLogout()}
+              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[4px] text-ink-secondary transition-colors hover:bg-danger-soft hover:text-danger"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
 
         {showWindowControls && (
           <div
             data-testid="window-controls"
-            className="ml-2 flex items-center border-l border-border-light pl-2"
+            className="ml-1 flex items-center border-l border-border-light pl-2"
           >
             <button
               type="button"
@@ -106,11 +199,7 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
               onClick={() => void handleToggleMaximize()}
               className="inline-flex h-7 w-8 cursor-pointer items-center justify-center rounded-[4px] text-ink-secondary transition-colors hover:bg-subtle hover:text-ink"
             >
-              {isMaximized ? (
-                <Copy className="h-3 w-3" />
-              ) : (
-                <Square className="h-3 w-3" />
-              )}
+              {isMaximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
             </button>
             <button
               type="button"

@@ -29,13 +29,23 @@ function resetShellStore(): void {
     platform: 'unknown',
     appVersion: '0.1.0',
     urlScheme: 'solid-desktop',
+    deviceId: '',
+    keyringMode: 'os_native',
+    keyringDegradedReason: null,
+    isDebugBuild: true,
     themeMode: 'system',
     effectiveTheme: 'light',
     systemPrefersDark: false,
     localeMode: 'system',
     effectiveLocale: 'zh-CN',
     isMaximized: false,
+    profiles: [],
+    activeProfileId: null,
+    authStatus: 'unauthenticated',
+    currentUser: null,
     enabledExtensions: [],
+    pendingRecoveryCodes: null,
+    profileModalOpen: false,
   });
 }
 
@@ -191,7 +201,7 @@ describe('MainWindowShell 离线 IPC 冒烟与纯浏览器降级', () => {
     expect(snapshot.themeMode).toBe('system');
   });
 
-  it('Tauri Mock 环境下水合状态真源、渲染 3 项纯内核常驻导航并触发首帧显窗', async () => {
+  it('Tauri Mock 已鉴权环境下渲染 3 项纯内核常驻导航并触发首帧显窗', async () => {
     const showWindowSpy = vi.fn();
     mockWindows('main');
     mockIPC((cmd) => {
@@ -202,6 +212,37 @@ describe('MainWindowShell 离线 IPC 冒烟与纯浏览器降级', () => {
           platform: 'windows',
           appVersion: '0.1.0',
           urlScheme: 'solid-desktop',
+          deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
+          keyringMode: 'os_native',
+          activeProfileId: 'local-dev',
+          authStatus: 'authenticated',
+          currentUser: {
+            userId: '1001',
+            tenantId: '0',
+            tenantName: '默认租户',
+            username: 'alice',
+            nickname: 'Alice',
+            roles: ['employee'],
+            permissions: [],
+            enabledExtensions: [],
+            tenantEnabled: false,
+            passwordNeedsChange: false,
+          },
+          isDebugBuild: true,
+        };
+      }
+      if (cmd === 'profile_list') {
+        return {
+          activeProfileId: 'local-dev',
+          profiles: [
+            {
+              id: 'local-dev',
+              name: '本地开发',
+              apiBaseUrl: 'http://127.0.0.1:28100',
+              webAdminUrl: 'http://localhost:28000',
+              allowInsecureHttp: true,
+            },
+          ],
         };
       }
       if (cmd === 'shell_show_main_window') {
@@ -239,7 +280,9 @@ describe('MainWindowShell 离线 IPC 冒烟与纯浏览器降级', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('link', { name: /聚焦/ })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /聚焦/ })).toBeInTheDocument();
+    });
     expect(screen.getByRole('link', { name: /剪贴板/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /设置/ })).toBeInTheDocument();
     expect(screen.getByText('今日聚焦')).toBeInTheDocument();
