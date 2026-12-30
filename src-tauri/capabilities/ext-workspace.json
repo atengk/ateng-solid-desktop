@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ext-workspace",
+  "description": "ext-workspace 效率空间（便签/待办/片段/通讯录与 Spotlight 6 源聚合）最小必要权限",
+  "windows": ["main", "spotlight"],
+  "permissions": [
+    "clipboard-manager:allow-write-text"
+  ]
+}

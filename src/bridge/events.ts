@@ -35,6 +35,10 @@ export const SOLID_EVENTS = {
   EXT_NOTICE_UPDATED: 'solid://ext-notice-updated',
   /** `ext-notice` 单点 SSE 通道态、未读计数与免打扰偏好运行时快照广播 */
   EXT_NOTICE_STREAM_STATE: 'solid://ext-notice-stream-state',
+  /** `ext-workspace` 本地隔离库双向同步完成或冲突状态变更广播 */
+  EXT_WORKSPACE_SYNCED: 'solid://ext-workspace-synced',
+  /** `ext-workspace` Rust 60s 待办到期提醒广播（含锁屏脱敏与无 OS 通知插件兜底） */
+  EXT_WORKSPACE_DUE_REMINDER: 'solid://ext-workspace-due-reminder',
 } as const;
 
 export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];

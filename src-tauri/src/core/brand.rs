@@ -66,3 +66,9 @@ pub const EVENT_EXT_NOTICE_UPDATED: &str = "solid://ext-notice-updated";
 
 /// `ext-notice` 实时通道状态变更（`connecting`/`connected`/`polling_fallback`/`disconnected`）广播事件名
 pub const EVENT_EXT_NOTICE_STREAM_STATE: &str = "solid://ext-notice-stream-state";
+
+/// `ext-workspace` 本地隔离库双向同步完成或冲突状态变更广播事件名
+pub const EVENT_EXT_WORKSPACE_SYNCED: &str = "solid://ext-workspace-synced";
+
+/// `ext-workspace` Rust 60s 待办到期提醒广播事件名（供前端同步展示或无原生通知插件时兜底轻提示）
+pub const EVENT_EXT_WORKSPACE_DUE_REMINDER: &str = "solid://ext-workspace-due-reminder";

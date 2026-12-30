@@ -35,7 +35,8 @@ use tokio::sync::Notify;
 use crate::core::brand::{EVENT_EXT_NOTICE_STREAM_STATE, EVENT_EXT_NOTICE_UPDATED};
 use crate::core::commands::{build_gateway_context, focus_main_window, handle_session_expired};
 use crate::core::extension_hub::{
-    broadcast_extension_hub, ExtensionRuntimeHub, ExtensionTrayFeedItem,
+    broadcast_extension_hub, CoreOsNotificationRequest, CoreOsNotifierPort, ExtensionRuntimeHub,
+    ExtensionTrayFeedItem, FocusDndPolicy,
 };
 use crate::core::gateway::{ApiErrorKind, DesktopApiError, GatewayRequestContext, GatewayRuntime};
 use crate::core::state::{AuthStatus, ShellRuntimeState};
@@ -284,6 +285,29 @@ impl NativeNotifierPort for TauriNativeNotifier {
             .show()
             .map_err(|err| format!("发送系统通知失败: {err}"))
     }
+}
+
+impl CoreOsNotifierPort for TauriNativeNotifier {
+    fn dispatch_notification(&self, request: &CoreOsNotificationRequest) -> Result<(), String> {
+        self.show_notification(&OsNotificationPayload {
+            notice_id: request.id_key.clone(),
+            title: request.title.clone(),
+            body: request.body.clone(),
+            biz_url: request.biz_url.clone(),
+            redacted_for_lockscreen: request.redacted_for_lockscreen,
+        })
+    }
+}
+
+fn sync_focus_dnd_to_hub(hub: &ExtensionRuntimeHub, pref: &NoticeUserPref) {
+    hub.set_focus_dnd(FocusDndPolicy {
+        dnd_enabled: pref.dnd_enabled,
+        dnd_start_time: pref.dnd_start_time.clone(),
+        dnd_end_time: pref.dnd_end_time.clone(),
+        muted_types: pref.muted_types.clone(),
+        allow_urgent_breakthrough: pref.allow_urgent_breakthrough,
+        local_tz_offset_minutes: None,
+    });
 }
 
 fn stable_notification_id(notice_id: &str) -> i32 {
@@ -1038,6 +1062,14 @@ pub fn setup_ext_notice(app: &AppHandle) {
 
     let click_targets: Arc<Mutex<HashMap<i32, String>>> = Arc::new(Mutex::new(HashMap::new()));
 
+    // 将原生 OS 通知能力注册至 Core ExtensionRuntimeHub，供其他可选扩展零横向耦合复用
+    let shared_notifier = Arc::new(TauriNativeNotifier::new(
+        app.clone(),
+        Arc::clone(&click_targets),
+    ));
+    app.state::<ExtensionRuntimeHub>()
+        .register_os_notifier(shared_notifier);
+
     // 注册 OS 系统通知点击回调：唤醒主窗并将目标 bizUrl 发送至前端 `dispatchBizUrl` 分发
     let click_app = app.clone();
     let click_map = Arc::clone(&click_targets);
@@ -1117,6 +1149,7 @@ pub fn setup_ext_notice(app: &AppHandle) {
                 .await;
             if let Ok(pref_val) = pref_res {
                 if let Ok(pref) = serde_json::from_value::<NoticeUserPref>(pref_val) {
+                    sync_focus_dnd_to_hub(&hub, &pref);
                     bg_runtime.set_preferences(pref);
                 }
             }
@@ -1249,10 +1282,12 @@ pub fn ext_notice_get_snapshot(runtime: State<'_, Arc<ExtNoticeRuntime>>) -> Not
 pub fn ext_notice_start_stream(
     app: AppHandle,
     runtime: State<'_, Arc<ExtNoticeRuntime>>,
+    hub: State<'_, ExtensionRuntimeHub>,
     tz_offset_minutes: Option<i32>,
 ) -> NoticeRuntimeSnapshot {
     if let Some(offset) = tz_offset_minutes {
         runtime.set_local_tz_offset_minutes(offset);
+        hub.set_local_tz_offset_minutes(offset);
     }
     // 允许从 Disconnect / Connecting 恢复 SSE；若本轮已被服务端明确 111009 降级，重连时仅刷新轮询
     runtime.request_start();
@@ -1322,8 +1357,10 @@ pub async fn ext_notice_sync_now(
 pub fn ext_notice_update_cached_preferences(
     app: AppHandle,
     runtime: State<'_, Arc<ExtNoticeRuntime>>,
+    hub: State<'_, ExtensionRuntimeHub>,
     preferences: NoticeUserPref,
 ) -> NoticeRuntimeSnapshot {
+    sync_focus_dnd_to_hub(&hub, &preferences);
     runtime.set_preferences(preferences);
     emit_stream_state(&app, &runtime);
     runtime.snapshot()

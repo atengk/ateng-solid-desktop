@@ -155,6 +155,7 @@ pub fn run() {
             crate::modules::ext_desktop::setup_ext_desktop(app_handle);
             // === EXT:DESKTOP:END ===
             // === EXT:WORKSPACE:START ===
+            crate::modules::ext_workspace::setup_ext_workspace(app_handle);
             // === EXT:WORKSPACE:END ===
             // === EXT:NOTICE:START ===
             crate::modules::ext_notice::setup_ext_notice(app_handle);
@@ -268,6 +269,21 @@ pub fn run() {
             crate::modules::ext_desktop::ext_desktop_relaunch_app,
             // === EXT:DESKTOP:END ===
             // === EXT:WORKSPACE:START ===
+            crate::modules::ext_workspace::ext_workspace_get_state,
+            crate::modules::ext_workspace::ext_workspace_set_tz_offset,
+            crate::modules::ext_workspace::ext_workspace_list_notes,
+            crate::modules::ext_workspace::ext_workspace_save_note,
+            crate::modules::ext_workspace::ext_workspace_delete_note,
+            crate::modules::ext_workspace::ext_workspace_list_todos,
+            crate::modules::ext_workspace::ext_workspace_save_todo,
+            crate::modules::ext_workspace::ext_workspace_reorder_todos,
+            crate::modules::ext_workspace::ext_workspace_delete_todo,
+            crate::modules::ext_workspace::ext_workspace_list_snippets,
+            crate::modules::ext_workspace::ext_workspace_save_snippet,
+            crate::modules::ext_workspace::ext_workspace_use_snippet,
+            crate::modules::ext_workspace::ext_workspace_delete_snippet,
+            crate::modules::ext_workspace::ext_workspace_search_local,
+            crate::modules::ext_workspace::ext_workspace_sync_now,
             // === EXT:WORKSPACE:END ===
             // === EXT:NOTICE:START ===
             crate::modules::ext_notice::ext_notice_get_snapshot,

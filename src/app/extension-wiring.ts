@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { EXT_DESKTOP_SLICE } from '@/modules/ext-desktop';
 // === EXT:DESKTOP:END ===
 // === EXT:WORKSPACE:START ===
+import { EXT_WORKSPACE_SLICE } from '@/modules/ext-workspace';
 // === EXT:WORKSPACE:END ===
 // === EXT:NOTICE:START ===
 import { EXT_NOTICE_SLICE } from '@/modules/ext-notice';
@@ -86,11 +87,24 @@ export interface ExtensionSpotlightItem {
   onSelect: () => void | Promise<void>;
 }
 
+/** 扩展检索结构化返回值（可选附带底部温和降级提示，如服务端慢源超时） */
+export interface ExtensionSpotlightSearchResult {
+  items: ExtensionSpotlightItem[];
+  notice?: string | null;
+}
+
 export interface ExtensionSpotlightProviderSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   order: number;
-  search: (keyword: string) => Promise<ExtensionSpotlightItem[]> | ExtensionSpotlightItem[];
+  /** 可选防抖时长（毫秒），默认 0；服务端多源聚合提供者可声明 200ms */
+  debounceMs?: number;
+  search: (
+    keyword: string,
+  ) =>
+    | Promise<ExtensionSpotlightItem[] | ExtensionSpotlightSearchResult>
+    | ExtensionSpotlightItem[]
+    | ExtensionSpotlightSearchResult;
 }
 
 /** 槽位 4：系统托盘未读计数与最近动态 */
@@ -207,6 +221,7 @@ export const REGISTERED_EXTENSION_SLICES: readonly DesktopExtensionSlice[] = [
   EXT_DESKTOP_SLICE,
   // === EXT:DESKTOP:END ===
   // === EXT:WORKSPACE:START ===
+  EXT_WORKSPACE_SLICE,
   // === EXT:WORKSPACE:END ===
   // === EXT:NOTICE:START ===
   EXT_NOTICE_SLICE,

@@ -24,6 +24,7 @@
     "check:ext-prune": "node scripts/check-ext-prune.mjs"
   },
   "dependencies": {
+    "@atlaskit/pragmatic-drag-and-drop": "^4.0.2",
     "@base-ui/react": "^1.10.0",
     "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-virtual": "^3.15.5",
@@ -39,6 +40,11 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-store": "^2.5.1",
     "@tauri-apps/plugin-window-state": "^2.5.1",
+    "@tiptap/extension-link": "^3.35.3",
+    "@tiptap/extension-task-item": "^3.35.3",
+    "@tiptap/extension-task-list": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.97.0",

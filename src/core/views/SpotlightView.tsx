@@ -93,6 +93,7 @@ export function SpotlightView({ spotlightProviders }: SpotlightViewProps) {
   const [bookmarks, setBookmarks] = useState<WebBookmark[]>([]);
   const [clipboardHits, setClipboardHits] = useState<ClipboardItemVO[]>([]);
   const [extensionHits, setExtensionHits] = useState<ExtensionSpotlightItem[]>([]);
+  const [extensionNotices, setExtensionNotices] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
@@ -147,24 +148,53 @@ export function SpotlightView({ spotlightProviders }: SpotlightViewProps) {
     };
   }, [isSignedIn, runtimeMode, query]);
 
-  // 并发聚合 extension-wiring spotlightProviders 扩展检索分组
+  // 并发聚合 extension-wiring spotlightProviders 扩展检索分组（按提供者声明的 debounceMs 精准防抖）
   useEffect(() => {
     if (spotlightProviders.length === 0) {
       return;
     }
     let cancelled = false;
-    void Promise.allSettled(
-      spotlightProviders.map((provider) => Promise.resolve(provider.search(query.trim()))),
-    ).then((settled) => {
-      if (cancelled) return;
-      const merged: ExtensionSpotlightItem[] = [];
-      for (const result of settled) {
-        if (result.status === 'fulfilled' && Array.isArray(result.value)) {
-          merged.push(...result.value);
+    const trimmedQuery = query.trim();
+    const maxDebounce = spotlightProviders.reduce(
+      (acc, provider) => Math.max(acc, provider.debounceMs ?? 0),
+      0,
+    );
+
+    const runProviders = () => {
+      void Promise.allSettled(
+        spotlightProviders.map((provider) => Promise.resolve(provider.search(trimmedQuery))),
+      ).then((settled) => {
+        if (cancelled) return;
+        const merged: ExtensionSpotlightItem[] = [];
+        const notices: string[] = [];
+        for (const result of settled) {
+          if (result.status !== 'fulfilled') continue;
+          const val = result.value;
+          if (Array.isArray(val)) {
+            merged.push(...val);
+          } else if (val && typeof val === 'object') {
+            if (Array.isArray(val.items)) {
+              merged.push(...val.items);
+            }
+            if (typeof val.notice === 'string' && val.notice.trim()) {
+              notices.push(val.notice.trim());
+            }
+          }
         }
-      }
-      setExtensionHits(merged);
-    });
+        setExtensionHits(merged);
+        setExtensionNotices(notices);
+      });
+    };
+
+    if (maxDebounce > 0 && trimmedQuery.length > 0) {
+      const timer = window.setTimeout(runProviders, maxDebounce);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
+
+    runProviders();
     return () => {
       cancelled = true;
     };
@@ -581,6 +611,17 @@ export function SpotlightView({ spotlightProviders }: SpotlightViewProps) {
           ))
         )}
       </div>
+
+      {/* 扩展聚合检索降级温和提示条（如慢源超时或离线自动回退本机隔离库） */}
+      {spotlightProviders.length > 0 && extensionNotices.length > 0 ? (
+        <div
+          role="status"
+          data-testid="spotlight-extension-notice"
+          className="border-t border-warning/30 bg-warning-soft px-4 py-1.5 text-[11px] text-ink-secondary"
+        >
+          {extensionNotices.join(' · ')}
+        </div>
+      ) : null}
 
       {/* 底部快捷键提示条 */}
       <footer className="flex items-center justify-between border-t border-border bg-subtle/60 px-4 py-1.5 text-[11px] text-ink-muted">

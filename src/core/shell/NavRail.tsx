@@ -4,6 +4,7 @@ import {
   ClipboardList,
   ExternalLink,
   LayoutGrid,
+  NotebookPen,
   Puzzle,
   Settings,
 } from 'lucide-react';
@@ -35,6 +36,9 @@ function renderExtensionIcon(iconName: string) {
   }
   if (iconName === 'check-square') {
     return <ClipboardCheck className="h-[17px] w-[17px]" aria-hidden="true" />;
+  }
+  if (iconName === 'notebook-pen') {
+    return <NotebookPen className="h-[17px] w-[17px]" aria-hidden="true" />;
   }
   return <Puzzle className="h-[17px] w-[17px]" aria-hidden="true" />;
 }

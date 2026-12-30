@@ -8,6 +8,7 @@
 pub mod ext_desktop;
 // === EXT:DESKTOP:END ===
 // === EXT:WORKSPACE:START ===
+pub mod ext_workspace;
 // === EXT:WORKSPACE:END ===
 // === EXT:NOTICE:START ===
 pub mod ext_notice;
