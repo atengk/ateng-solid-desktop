@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ext-notice",
+  "description": "ext-notice 实时通知收件箱与系统通知气泡扩展最小必要权限",
+  "windows": ["main"],
+  "permissions": [
+    "notification:default"
+  ]
+}

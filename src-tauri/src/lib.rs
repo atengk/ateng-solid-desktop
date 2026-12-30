@@ -94,6 +94,7 @@ pub fn run() {
     // === EXT:WORKSPACE:START ===
     // === EXT:WORKSPACE:END ===
     // === EXT:NOTICE:START ===
+    let builder = builder.plugin(tauri_plugin_notification::init());
     // === EXT:NOTICE:END ===
     // === EXT:WORKFLOW:START ===
     // === EXT:WORKFLOW:END ===
@@ -156,6 +157,7 @@ pub fn run() {
             // === EXT:WORKSPACE:START ===
             // === EXT:WORKSPACE:END ===
             // === EXT:NOTICE:START ===
+            crate::modules::ext_notice::setup_ext_notice(app_handle);
             // === EXT:NOTICE:END ===
             // === EXT:WORKFLOW:START ===
             // === EXT:WORKFLOW:END ===
@@ -268,6 +270,11 @@ pub fn run() {
             // === EXT:WORKSPACE:START ===
             // === EXT:WORKSPACE:END ===
             // === EXT:NOTICE:START ===
+            crate::modules::ext_notice::ext_notice_get_snapshot,
+            crate::modules::ext_notice::ext_notice_start_stream,
+            crate::modules::ext_notice::ext_notice_stop_stream,
+            crate::modules::ext_notice::ext_notice_sync_now,
+            crate::modules::ext_notice::ext_notice_update_cached_preferences,
             // === EXT:NOTICE:END ===
             // === EXT:WORKFLOW:START ===
             // === EXT:WORKFLOW:END ===

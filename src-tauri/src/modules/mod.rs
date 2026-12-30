@@ -10,6 +10,7 @@ pub mod ext_desktop;
 // === EXT:WORKSPACE:START ===
 // === EXT:WORKSPACE:END ===
 // === EXT:NOTICE:START ===
+pub mod ext_notice;
 // === EXT:NOTICE:END ===
 // === EXT:WORKFLOW:START ===
 // === EXT:WORKFLOW:END ===

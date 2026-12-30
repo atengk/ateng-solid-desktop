@@ -5,6 +5,7 @@ import { EXT_DESKTOP_SLICE } from '@/modules/ext-desktop';
 // === EXT:WORKSPACE:START ===
 // === EXT:WORKSPACE:END ===
 // === EXT:NOTICE:START ===
+import { EXT_NOTICE_SLICE } from '@/modules/ext-notice';
 // === EXT:NOTICE:END ===
 // === EXT:WORKFLOW:START ===
 // === EXT:WORKFLOW:END ===
@@ -207,6 +208,7 @@ export const REGISTERED_EXTENSION_SLICES: readonly DesktopExtensionSlice[] = [
   // === EXT:WORKSPACE:START ===
   // === EXT:WORKSPACE:END ===
   // === EXT:NOTICE:START ===
+  EXT_NOTICE_SLICE,
   // === EXT:NOTICE:END ===
   // === EXT:WORKFLOW:START ===
   // === EXT:WORKFLOW:END ===

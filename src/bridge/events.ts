@@ -31,6 +31,10 @@ export const SOLID_EVENTS = {
   EXT_DESKTOP_UPDATE_POLICY: 'solid://ext-desktop-update-policy',
   /** `ext-desktop` 签名热更新下载与安装进度广播 */
   EXT_DESKTOP_UPDATE_PROGRESS: 'solid://ext-desktop-update-progress',
+  /** `ext-notice` 通知收件箱新推送、游标同步或系统通知点击事件广播 */
+  EXT_NOTICE_UPDATED: 'solid://ext-notice-updated',
+  /** `ext-notice` 单点 SSE 通道态、未读计数与免打扰偏好运行时快照广播 */
+  EXT_NOTICE_STREAM_STATE: 'solid://ext-notice-stream-state',
 } as const;
 
 export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];

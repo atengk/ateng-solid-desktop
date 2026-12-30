@@ -60,3 +60,9 @@ pub const EVENT_EXT_DESKTOP_UPDATE_POLICY: &str = "solid://ext-desktop-update-po
 
 /// `ext-desktop` 签名自更新下载与安装进度广播事件名
 pub const EVENT_EXT_DESKTOP_UPDATE_PROGRESS: &str = "solid://ext-desktop-update-progress";
+
+/// `ext-notice` 实时通知送达、游标补拉或连接态变更广播事件名
+pub const EVENT_EXT_NOTICE_UPDATED: &str = "solid://ext-notice-updated";
+
+/// `ext-notice` 实时通道状态变更（`connecting`/`connected`/`polling_fallback`/`disconnected`）广播事件名
+pub const EVENT_EXT_NOTICE_STREAM_STATE: &str = "solid://ext-notice-stream-state";
