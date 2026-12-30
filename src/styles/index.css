@@ -1,0 +1,82 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@theme inline {
+  --color-canvas: var(--solid-desktop-canvas);
+  --color-surface: var(--solid-desktop-surface);
+  --color-elevated: var(--solid-desktop-elevated);
+  --color-rail: var(--solid-desktop-rail);
+  --color-subtle: var(--solid-desktop-subtle);
+  --color-ink: var(--solid-desktop-text-primary);
+  --color-ink-regular: var(--solid-desktop-text-regular);
+  --color-ink-secondary: var(--solid-desktop-text-secondary);
+  --color-ink-muted: var(--solid-desktop-text-muted);
+  --color-brand: var(--solid-desktop-primary);
+  --color-brand-hover: var(--solid-desktop-primary-hover);
+  --color-brand-soft: var(--solid-desktop-primary-soft);
+  --color-brand-ink: var(--solid-desktop-primary-ink);
+  --color-border: var(--solid-desktop-border);
+  --color-border-light: var(--solid-desktop-border-light);
+  --color-border-strong: var(--solid-desktop-border-strong);
+  --color-success: var(--solid-desktop-success);
+  --color-success-soft: var(--solid-desktop-success-soft);
+  --color-warning: var(--solid-desktop-warning);
+  --color-warning-soft: var(--solid-desktop-warning-soft);
+  --color-danger: var(--solid-desktop-danger);
+  --color-danger-soft: var(--solid-desktop-danger-soft);
+  --font-sans: var(--solid-desktop-font-sans);
+  --font-mono: var(--solid-desktop-font-mono);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--solid-desktop-font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--solid-desktop-text-regular);
+  background-color: var(--solid-desktop-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--solid-desktop-surface),
+    0 0 0 4px var(--solid-desktop-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* 不支持标准 scrollbar-color 的旧版 WebKit 回退样式 */
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--solid-desktop-scroll-thumb);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-track {
+    background: var(--solid-desktop-scroll-track);
+  }
+}

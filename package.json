@@ -1,0 +1,72 @@
+{
+  "name": "ateng-solid-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ateng-solid 跨平台企业员工桌面效率工作台（Tauri v2 + React 19）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/atengk/ateng-solid-desktop.git"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 28003 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "check:ext-prune": "node scripts/check-ext-prune.mjs"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-deep-link": "^2.6.3",
+    "@tauri-apps/plugin-log": "^2.10.2",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-os": "^2.4.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-store": "^2.5.1",
+    "@tauri-apps/plugin-window-state": "^2.5.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.97.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^8.1.9",
+    "@eslint/js": "^10.0.1",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/babel__core": "^7.20.5",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.1",
+    "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

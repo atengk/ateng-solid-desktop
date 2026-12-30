@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "core-spotlight",
+  "description": "Spotlight 全局命令面板浮窗最小权限（零文件系统写权限与零外部进程启动权限）",
+  "windows": ["spotlight"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-focus"
+  ]
+}

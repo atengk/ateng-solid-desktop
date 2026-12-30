@@ -1,0 +1,33 @@
+# 依赖与构建产物
+node_modules/
+dist/
+dist-ssr/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Rust 与 Tauri 构建产物
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# 本地私有环境配置与签名凭据（绝对禁止入库）
+.env.local
+.env.*.local
+src-tauri/tauri.local.conf.json
+*.key
+*.pem
+*.p12
+*.pfx
+*.cer
+*.mobileprovision
+
+# 运行日志与临时文件
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

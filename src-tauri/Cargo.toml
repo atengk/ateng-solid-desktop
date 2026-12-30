@@ -1,0 +1,45 @@
+[package]
+name = "ateng-solid-desktop"
+version = "0.1.0"
+description = "ateng-solid 跨平台企业员工桌面效率工作台原生内核"
+authors = ["Ateng"]
+license = "Apache-2.0"
+repository = "https://github.com/atengk/ateng-solid-desktop"
+edition = "2021"
+rust-version = "1.94"
+
+[lib]
+name = "ateng_solid_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-log = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-os = "2"
+tauri-plugin-process = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-store = "2"
+tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+
+# === EXT:DESKTOP:START ===
+# === EXT:DESKTOP:END ===
+# === EXT:WORKSPACE:START ===
+# === EXT:WORKSPACE:END ===
+# === EXT:NOTICE:START ===
+# === EXT:NOTICE:END ===
+# === EXT:WORKFLOW:START ===
+# === EXT:WORKFLOW:END ===
+# === EXT:FILE:START ===
+# === EXT:FILE:END ===
+# === EXT:DOCUMENT:START ===
+# === EXT:DOCUMENT:END ===
+# === EXT:TASK_CENTER:START ===
+# === EXT:TASK_CENTER:END ===

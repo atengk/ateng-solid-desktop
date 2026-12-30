@@ -1,0 +1,26 @@
+//! Rust 侧单源品牌与工程标识常量。
+//! 与前端 `src/core/config/brand.ts` 及 `tauri.conf.json` 四域标识保持完全对称。
+//!
+//! @author Ateng
+//! @since 2026-12-30
+
+/// Tauri Reverse-DNS 唯一应用标识
+pub const APP_IDENTIFIER: &str = "io.github.atengk.solid.desktop";
+
+/// 本地非敏感偏好存储文件名（落于应用数据目录，严禁写入令牌或敏感凭据）
+pub const PREFERENCES_STORE_FILE: &str = "solid-desktop-preferences.json";
+
+/// 自定义深度链接协议头（不含 `://`）
+pub const URL_SCHEME: &str = "solid-desktop";
+
+/// 主工作台窗口标签
+pub const MAIN_WINDOW_LABEL: &str = "main";
+
+/// 辅助浮窗白名单：显式排除 `tauri-plugin-window-state` 几何持久化，防副窗闪位
+pub const AUXILIARY_WINDOW_DENYLIST: &[&str] = &["spotlight", "tray-popover", "capture-overlay"];
+
+/// Rust 状态真源变更广播事件名
+pub const EVENT_STATE_CHANGED: &str = "solid://state-changed";
+
+/// 系统深度链接唤起转发事件名
+pub const EVENT_DEEP_LINK: &str = "solid://deep-link";

@@ -1,0 +1,23 @@
+# ateng-solid-desktop
+
+> ateng-solid 官方 B 端跨平台企业员工桌面效率工作台（Tauri v2 Rust 原生壳 + React 19 + `@base-ui/react` + Tailwind CSS v4，默认开发端口 `28003`，URL Scheme `solid-desktop://`）。
+
+## 核心文档导航
+
+- [项目门面 (README.md)](./README.md): 项目定位、四域默认工程标识、开发命令与目录导航
+- [工程规范 (AGENTS.md)](./AGENTS.md): 前端 `ateng-ui` 豁免、禁用依赖黑名单、Rust 托管网关凭据边界、无环分层与双速 CI 门禁
+- [领域词汇表 (CONTEXT.md)](./CONTEXT.md): 8 项桌面端核心业务术语与禁用反模式词唯一真源
+- [架构决策看板 (docs/adr/README.md)](./docs/adr/README.md): 子仓不可逆运行时权衡记录（含 `ADR-0001`）
+- [内部规格索引 (docs/specs/README.md)](./docs/specs/README.md): 桌面端分期规格追踪指针
+- [跨端契约规范 (docs/agents/contracts.md)](./docs/agents/contracts.md): 根仓单向同步的统一响应信封、错误码段、多设备请求头与端口规约
+- [编码与注释规范 (docs/agents/coding-standards.md)](./docs/agents/coding-standards.md): 根仓单向同步的代码组织与有效中文注释规范
+- [文档 1:1 保真规范 (docs/agents/documentation-specification.md)](./docs/agents/documentation-specification.md): 根仓单向同步的文档维护基线
+- [工单协作规范 (docs/agents/issue-tracker.md)](./docs/agents/issue-tracker.md): 统一挂靠 `atengk/ateng-solid`（`[desktop]` 前缀）的 GitHub Issues 流程
+
+## 源码关键入口
+
+- `src/bridge/`: 唯一允许导入 `@tauri-apps/api` 与原生插件的封装层（含 `useTauriEvent` 防双挂载清理守卫与纯浏览器 `28003` 降级探针）
+- `src/app/extension-wiring.ts`: 7 项桌面扩展 8 类声明槽位与 `EXT:*` 物理裁剪围栏单点装配口
+- `src/core/`: 品牌单源、Cobalt `--solid-desktop-*` 三态主题、静态双语、无边框主窗壳与纯内核常驻视图
+- `src-tauri/src/core/`: Rust 品牌单源、窗口状态真源与 `solid://state-changed` 广播及原生命令
+- `src-tauri/capabilities/`: 按「窗口 × 扩展」拆分的最小权限声明清单

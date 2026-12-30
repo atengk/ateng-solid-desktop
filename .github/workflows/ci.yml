@@ -1,0 +1,183 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  validate-pr-title:
+    name: Validate PR Title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-22.04
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            style
+            refactor
+            perf
+            test
+            build
+            ci
+            chore
+            revert
+
+  boundary-guard:
+    name: Boundary & Security Guard
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check sensitive files, banned dependencies & lock on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          SENSITIVE_REGEX='(^|/)\.env\.local$|(^|/)\.env\.[^/]+\.local$|(^|/)src-tauri/tauri\.local\.conf\.json$|\.key$|\.pem$|\.p12$|\.pfx$'
+          SENSITIVE_HITS=$(git ls-files | grep -E "$SENSITIVE_REGEX" || true)
+          if [ -n "$SENSITIVE_HITS" ]; then
+            echo "::error::仓库包含禁止入库的本地私有配置或凭据文件:"
+            echo "$SENSITIVE_HITS"
+            exit 1
+          fi
+
+          BANNED_JS_REGEX='@atengk/|(^|[^a-zA-Z0-9_-])(radix-ui|@radix-ui/|tauri-driver|@wdio/tauri-service|tauri-plugin-wdio-webdriver)([^a-zA-Z0-9_-]|$)'
+          if grep -Eq "$BANNED_JS_REGEX" package.json pnpm-lock.yaml; then
+            echo "::error::package.json 或 pnpm-lock.yaml 命中禁用前端依赖黑名单"
+            exit 1
+          fi
+
+          BANNED_RUST_REGEX='^[[:space:]]*(tauri-plugin-sql|tauri-plugin-stronghold|printers|tauri-plugin-printer|tauri-driver|tauri-plugin-wdio-webdriver)[[:space:]]*='
+          if grep -Ev '^[[:space:]]*#' src-tauri/Cargo.toml | grep -Eq "$BANNED_RUST_REGEX"; then
+            echo "::error::src-tauri/Cargo.toml 命中禁用 Rust 依赖黑名单"
+            exit 1
+          fi
+
+          TARGET_BRANCH="${GITHUB_BASE_REF:-${GITHUB_REF_NAME:-}}"
+          if [ "$TARGET_BRANCH" = "main" ] || [[ "$TARGET_BRANCH" =~ ^release/ ]]; then
+            if grep -Ev '^[[:space:]]*#' src-tauri/Cargo.toml | grep -Eq 'path[[:space:]]*=[[:space:]]*["'\'']\.\./'; then
+              echo "::error::主干/发布分支禁止残留本地相对路径依赖 (path = \"../\")"
+              exit 1
+            fi
+            if grep -Eq '"(file:\.yalc|file:\.\./)' package.json; then
+              echo "::error::主干/发布分支禁止残留本地联调路径依赖"
+              exit 1
+            fi
+          fi
+
+          node scripts/check-ext-prune.mjs
+
+  frontend-verify:
+    name: Frontend Verify (Typecheck, Lint, Test, Build)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm 11
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit Tests (Vitest)
+        run: pnpm test
+
+      - name: Production Frontend Build
+        run: pnpm build
+
+      - name: Extension Fence & Coordinate Guard
+        run: pnpm check:ext-prune
+
+  rust-verify:
+    name: Rust Verify (Fmt, Clippy, Test)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev
+
+      - name: Setup Rust Stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Prepare Minimal frontendDist Placeholder
+        run: |
+          mkdir -p dist
+          printf '<!doctype html><html><body></body></html>\n' > dist/index.html
+
+      - name: Rust Format Check
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Rust Clippy (-D warnings)
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Rust Unit Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  all-checks-passed:
+    name: All Checks Passed
+    if: always()
+    needs: [boundary-guard, frontend-verify, rust-verify]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Aggregate CI Results
+        run: |
+          if [ "${{ needs.boundary-guard.result }}" != "success" ] || \
+             [ "${{ needs.frontend-verify.result }}" != "success" ] || \
+             [ "${{ needs.rust-verify.result }}" != "success" ]; then
+            echo "One or more required CI checks failed."
+            exit 1
+          fi
+          echo "All fast-lane CI checks passed."

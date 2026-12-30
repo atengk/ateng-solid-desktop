@@ -1,0 +1,78 @@
+import { listen, type EventCallback, type UnlistenFn } from '@tauri-apps/api/event';
+import { useEffect, useRef } from 'react';
+import { isTauriRuntime } from './runtime';
+
+/**
+ * Tauri 跨窗口与原生事件监听封装层。
+ * 内置 `cancelled` 异步清理守卫，彻底消除 React 19 `StrictMode` 开发态双挂载导致的重复监听与句柄泄漏。
+ *
+ * @author Ateng
+ * @since 2026-12-30
+ */
+
+export const SOLID_EVENTS = {
+  /** Rust 单一状态真源变更广播（主题、双语、锁定态等同步全窗口） */
+  STATE_CHANGED: 'solid://state-changed',
+  /** 单实例或系统深度链接回调广播 */
+  DEEP_LINK: 'solid://deep-link',
+} as const;
+
+export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];
+
+/**
+ * 订阅指定 Tauri 事件（纯浏览器预览态自动静默返回空卸载函数）。
+ */
+export async function listenTauriEvent<T>(
+  eventName: string,
+  handler: EventCallback<T>,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<T>(eventName, handler);
+}
+
+/**
+ * React.StrictMode 安全的 Tauri 事件订阅 Hook。
+ * 若组件在异步 `listen()` 解析完成前已被卸载，回调落地后立即执行 `unlisten()` 回收句柄。
+ */
+export function useTauriEvent<T>(
+  eventName: string,
+  onPayload: (payload: T) => void,
+  enabled = true,
+): void {
+  const callbackRef = useRef(onPayload);
+
+  useEffect(() => {
+    callbackRef.current = onPayload;
+  }, [onPayload]);
+
+  useEffect(() => {
+    if (!enabled || !isTauriRuntime()) {
+      return;
+    }
+
+    let cancelled = false;
+    let unlisten: UnlistenFn | null = null;
+
+    void listen<T>(eventName, (event) => {
+      if (!cancelled) {
+        callbackRef.current(event.payload);
+      }
+    }).then((dispose) => {
+      if (cancelled) {
+        dispose();
+      } else {
+        unlisten = dispose;
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (unlisten) {
+        unlisten();
+        unlisten = null;
+      }
+    };
+  }, [eventName, enabled]);
+}

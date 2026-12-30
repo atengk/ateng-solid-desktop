@@ -1,0 +1,169 @@
+/* ==========================================================================
+   Ateng Solid Desktop · Precision Slate & Cobalt (--solid-desktop-*)
+   遵循现代 color-scheme + light-dark() + 渐进回退规范，前缀固定 --solid-desktop-*
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+
+  --solid-desktop-font-sans:
+    'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'IBM Plex Sans', -apple-system,
+    BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --solid-desktop-font-mono:
+    'JetBrains Mono', 'Cascadia Mono', 'SF Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* 原始双态色板常量（保留给 light-dark() 与脱壳换色单点覆写） */
+  --solid-desktop-primary-light: #1d4ed8;
+  --solid-desktop-primary-dark: #3b82f6;
+  --solid-desktop-primary-hover-light: #1e40af;
+  --solid-desktop-primary-hover-dark: #2563eb;
+  --solid-desktop-primary-soft-light: #eff6ff;
+  --solid-desktop-primary-soft-dark: rgba(59, 130, 246, 0.16);
+
+  /* Light 默认基线 */
+  --solid-desktop-canvas: #f6f7f9;
+  --solid-desktop-surface: #ffffff;
+  --solid-desktop-elevated: #ffffff;
+  --solid-desktop-rail: #f1f4f8;
+  --solid-desktop-subtle: #eef1f5;
+  --solid-desktop-hover: rgba(15, 23, 42, 0.05);
+  --solid-desktop-active: rgba(29, 78, 216, 0.1);
+
+  --solid-desktop-text-primary: #0f172a;
+  --solid-desktop-text-regular: #334155;
+  --solid-desktop-text-secondary: #475569;
+  --solid-desktop-text-muted: #64748b;
+
+  --solid-desktop-primary: var(--solid-desktop-primary-light);
+  --solid-desktop-primary-hover: var(--solid-desktop-primary-hover-light);
+  --solid-desktop-primary-soft: var(--solid-desktop-primary-soft-light);
+  --solid-desktop-primary-ink: #ffffff;
+
+  --solid-desktop-border: rgba(15, 23, 42, 0.1);
+  --solid-desktop-border-light: rgba(15, 23, 42, 0.06);
+  --solid-desktop-border-strong: rgba(15, 23, 42, 0.16);
+
+  --solid-desktop-success: #047857;
+  --solid-desktop-success-soft: rgba(4, 120, 87, 0.1);
+  --solid-desktop-warning: #92400e;
+  --solid-desktop-warning-soft: rgba(180, 83, 9, 0.11);
+  --solid-desktop-danger: #dc2626;
+  --solid-desktop-danger-soft: rgba(220, 38, 38, 0.1);
+
+  --solid-desktop-radius-sm: 4px;
+  --solid-desktop-radius-md: 6px;
+  --solid-desktop-radius-lg: 10px;
+
+  --solid-desktop-scroll-thumb: rgba(100, 116, 139, 0.35);
+  --solid-desktop-scroll-track: transparent;
+
+  @media (prefers-color-scheme: dark) {
+    --solid-desktop-canvas: #0b0f17;
+    --solid-desktop-surface: #111827;
+    --solid-desktop-elevated: #182234;
+    --solid-desktop-rail: #0e1420;
+    --solid-desktop-subtle: #1e293b;
+    --solid-desktop-hover: rgba(248, 250, 252, 0.06);
+    --solid-desktop-active: rgba(59, 130, 246, 0.18);
+
+    --solid-desktop-text-primary: #f8fafc;
+    --solid-desktop-text-regular: #cbd5e1;
+    --solid-desktop-text-secondary: #94a3b8;
+    --solid-desktop-text-muted: #64748b;
+
+    --solid-desktop-primary: var(--solid-desktop-primary-dark);
+    --solid-desktop-primary-hover: var(--solid-desktop-primary-hover-dark);
+    --solid-desktop-primary-soft: var(--solid-desktop-primary-soft-dark);
+
+    --solid-desktop-border: rgba(226, 232, 240, 0.12);
+    --solid-desktop-border-light: rgba(226, 232, 240, 0.07);
+    --solid-desktop-border-strong: rgba(226, 232, 240, 0.2);
+
+    --solid-desktop-success: #10b981;
+    --solid-desktop-success-soft: rgba(16, 185, 129, 0.15);
+    --solid-desktop-warning: #f59e0b;
+    --solid-desktop-warning-soft: rgba(245, 158, 11, 0.16);
+    --solid-desktop-danger: #f87171;
+    --solid-desktop-danger-soft: rgba(248, 113, 113, 0.16);
+
+    --solid-desktop-scroll-thumb: rgba(148, 163, 184, 0.32);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --solid-desktop-primary: light-dark(
+      var(--solid-desktop-primary-light),
+      var(--solid-desktop-primary-dark)
+    );
+    --solid-desktop-primary-hover: light-dark(
+      var(--solid-desktop-primary-hover-light),
+      var(--solid-desktop-primary-hover-dark)
+    );
+    --solid-desktop-primary-soft: light-dark(
+      var(--solid-desktop-primary-soft-light),
+      var(--solid-desktop-primary-soft-dark)
+    );
+    --solid-desktop-canvas: light-dark(#f6f7f9, #0b0f17);
+    --solid-desktop-surface: light-dark(#ffffff, #111827);
+    --solid-desktop-elevated: light-dark(#ffffff, #182234);
+    --solid-desktop-rail: light-dark(#f1f4f8, #0e1420);
+    --solid-desktop-subtle: light-dark(#eef1f5, #1e293b);
+    --solid-desktop-hover: light-dark(rgba(15, 23, 42, 0.05), rgba(248, 250, 252, 0.06));
+    --solid-desktop-active: light-dark(rgba(29, 78, 216, 0.1), rgba(59, 130, 246, 0.18));
+    --solid-desktop-text-primary: light-dark(#0f172a, #f8fafc);
+    --solid-desktop-text-regular: light-dark(#334155, #cbd5e1);
+    --solid-desktop-text-secondary: light-dark(#475569, #94a3b8);
+    --solid-desktop-text-muted: light-dark(#64748b, #64748b);
+    --solid-desktop-border: light-dark(rgba(15, 23, 42, 0.1), rgba(226, 232, 240, 0.12));
+    --solid-desktop-border-light: light-dark(rgba(15, 23, 42, 0.06), rgba(226, 232, 240, 0.07));
+    --solid-desktop-border-strong: light-dark(rgba(15, 23, 42, 0.16), rgba(226, 232, 240, 0.2));
+    --solid-desktop-success: light-dark(#047857, #10b981);
+    --solid-desktop-success-soft: light-dark(rgba(4, 120, 87, 0.1), rgba(16, 185, 129, 0.15));
+    --solid-desktop-warning: light-dark(#92400e, #f59e0b);
+    --solid-desktop-warning-soft: light-dark(rgba(180, 83, 9, 0.11), rgba(245, 158, 11, 0.16));
+    --solid-desktop-danger: light-dark(#dc2626, #f87171);
+    --solid-desktop-danger-soft: light-dark(rgba(220, 38, 38, 0.1), rgba(248, 113, 113, 0.16));
+    --solid-desktop-scroll-thumb: light-dark(rgba(100, 116, 139, 0.35), rgba(148, 163, 184, 0.32));
+  }
+
+  accent-color: var(--solid-desktop-primary);
+  scrollbar-color: var(--solid-desktop-scroll-thumb) var(--solid-desktop-scroll-track);
+}
+
+/* 显式 data-theme 兜底：保障旧版 WebView 与离线 happy-dom 确定性切换 */
+html[data-theme='light'] {
+  color-scheme: light;
+  --solid-desktop-canvas: #f6f7f9;
+  --solid-desktop-surface: #ffffff;
+  --solid-desktop-elevated: #ffffff;
+  --solid-desktop-rail: #f1f4f8;
+  --solid-desktop-subtle: #eef1f5;
+  --solid-desktop-text-primary: #0f172a;
+  --solid-desktop-text-regular: #334155;
+  --solid-desktop-text-secondary: #475569;
+  --solid-desktop-primary: var(--solid-desktop-primary-light);
+  --solid-desktop-primary-hover: var(--solid-desktop-primary-hover-light);
+  --solid-desktop-primary-soft: var(--solid-desktop-primary-soft-light);
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --solid-desktop-canvas: #0b0f17;
+  --solid-desktop-surface: #111827;
+  --solid-desktop-elevated: #182234;
+  --solid-desktop-rail: #0e1420;
+  --solid-desktop-subtle: #1e293b;
+  --solid-desktop-text-primary: #f8fafc;
+  --solid-desktop-text-regular: #cbd5e1;
+  --solid-desktop-text-secondary: #94a3b8;
+  --solid-desktop-primary: var(--solid-desktop-primary-dark);
+  --solid-desktop-primary-hover: var(--solid-desktop-primary-hover-dark);
+  --solid-desktop-primary-soft: var(--solid-desktop-primary-soft-dark);
+}

@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Git 推送前生态隔离、凭据零入库与主干依赖洁净守门钩子 (Pre-push Hook)
+#
+# 1. 全分支拦截禁用依赖黑名单（排除 scripts/customize/**）；
+# 2. 全分支拦截本地运行覆盖文件与签名私钥文件；
+# 3. main / release/* / v* 标签禁止残留本地相对路径依赖 (path = "../" 或 file:/.yalc)。
+#
+# @author Ateng
+# @since 2026-12-30
+# ==============================================================================
+
+set -eo pipefail
+
+ZERO_SHA="0000000000000000000000000000000000000000"
+BANNED_JS_REGEX='@atengk/|(^|[^a-zA-Z0-9_-])(radix-ui|@radix-ui/|tauri-driver|@wdio/tauri-service|tauri-plugin-wdio-webdriver)([^a-zA-Z0-9_-]|$)'
+BANNED_RUST_REGEX='^[[:space:]]*(tauri-plugin-sql|tauri-plugin-stronghold|printers|tauri-plugin-printer|tauri-driver|tauri-plugin-wdio-webdriver)[[:space:]]*='
+SENSITIVE_FILE_REGEX='(^|/)\.env\.local$|(^|/)\.env\.[^/]+\.local$|(^|/)src-tauri/tauri\.local\.conf\.json$|\.key$|\.pem$|\.p12$|\.pfx$'
+
+check_commit() {
+  local commit_sha="$1"
+  local target_ref="$2"
+  local check_local_paths="$3"
+
+  local sensitive_hits
+  sensitive_hits=$(git ls-tree -r --name-only "$commit_sha" | grep -E "$SENSITIVE_FILE_REGEX" || true)
+  if [ -n "$sensitive_hits" ]; then
+    printf "\n[ERROR] 禁止向 %s 推送本地私有配置或签名凭据文件 (%s):\n%s\n\n" "$target_ref" "$commit_sha" "$sensitive_hits" >&2
+    exit 1
+  fi
+
+  for manifest in package.json pnpm-lock.yaml; do
+    if git cat-file -e "$commit_sha:$manifest" 2>/dev/null; then
+      if git show "$commit_sha:$manifest" | grep -Eq "$BANNED_JS_REGEX"; then
+        printf "\n[ERROR] 禁止向 %s 推送命中前端禁用依赖黑名单的 %s (%s)！\n\n" "$target_ref" "$manifest" "$commit_sha" >&2
+        exit 1
+      fi
+      if [ "$check_local_paths" = "true" ] && [ "$manifest" = "package.json" ]; then
+        if git show "$commit_sha:$manifest" | grep -Eq '"(file:\.yalc|file:\.\./)'; then
+          printf "\n[ERROR] 禁止向 %s 推送包含本地联调依赖的 %s (%s)！\n\n" "$target_ref" "$manifest" "$commit_sha" >&2
+          exit 1
+        fi
+      fi
+    fi
+  done
+
+  if git cat-file -e "$commit_sha:src-tauri/Cargo.toml" 2>/dev/null; then
+    if git show "$commit_sha:src-tauri/Cargo.toml" | grep -Ev '^[[:space:]]*#' | grep -Eq "$BANNED_RUST_REGEX"; then
+      printf "\n[ERROR] 禁止向 %s 推送命中 Rust 禁用依赖黑名单的 src-tauri/Cargo.toml (%s)！\n\n" "$target_ref" "$commit_sha" >&2
+      exit 1
+    fi
+    if [ "$check_local_paths" = "true" ]; then
+      if git show "$commit_sha:src-tauri/Cargo.toml" | grep -Ev '^[[:space:]]*#' | grep -Eq 'path[[:space:]]*=[[:space:]]*["'\'']\.\./'; then
+        printf "\n[ERROR] 禁止向 %s 推送包含本地相对路径依赖 (path = \"../\") 的 Cargo.toml (%s)！\n\n" "$target_ref" "$commit_sha" >&2
+        exit 1
+      fi
+    fi
+  fi
+
+  local ts_files
+  ts_files=$(git ls-tree -r --name-only "$commit_sha" -- src test 2>/dev/null | grep -E '\.(ts|tsx)$' || true)
+  if [ -n "$ts_files" ]; then
+    while IFS= read -r tfile; do
+      [ -n "$tfile" ] || continue
+      if git show "$commit_sha:$tfile" | grep -Eq '@atengk/|from[[:space:]]+["'\''](@?radix-ui|@wdio/tauri-service)'; then
+        printf "\n[ERROR] 禁止向 %s 推送引用禁用包的源码 %s (%s)！\n\n" "$target_ref" "$tfile" "$commit_sha" >&2
+        exit 1
+      fi
+    done <<< "$ts_files"
+  fi
+}
+
+while IFS=' ' read -r _local_ref local_sha remote_ref _remote_sha; do
+  [ -n "${local_sha:-}" ] || continue
+  [ "$local_sha" = "$ZERO_SHA" ] && continue
+
+  case "${remote_ref:-}" in
+    refs/heads/main|refs/heads/release/*|refs/tags/*)
+      check_commit "$local_sha" "$remote_ref" "true"
+      ;;
+    *)
+      check_commit "$local_sha" "$remote_ref" "false"
+      ;;
+  esac
+done
+
+exit 0

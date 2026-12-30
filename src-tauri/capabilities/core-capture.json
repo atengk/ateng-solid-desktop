@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "core-capture",
+  "description": "全局截屏选区标注覆盖窗最小权限（仅窗口显隐、关闭与事件通信）",
+  "windows": ["capture-overlay"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-hide",
+    "core:window:allow-close",
+    "core:window:allow-set-focus"
+  ]
+}
