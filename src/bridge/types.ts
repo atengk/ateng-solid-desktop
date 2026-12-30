@@ -131,6 +131,40 @@ export interface DiagnosticsExportResult {
   archiveBytes: number;
 }
 
+/** 纯本地剪贴板历史条目类型 */
+export type ClipboardItemKind = 'text' | 'code' | 'image';
+
+/** 对应 Rust `ClipboardItemVO`（纯本地隔离库条目，严禁上云） */
+export interface ClipboardItemVO {
+  id: string;
+  kind: ClipboardItemKind;
+  contentHash: string;
+  title: string;
+  textContent?: string | null;
+  blobPath?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  byteSize: number;
+  pinned: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** 剪贴板历史查询入参 */
+export interface ClipboardQueryInput {
+  keyword?: string;
+  kind?: ClipboardItemKind;
+  pinnedOnly?: boolean;
+  limit?: number;
+}
+
+/** 剪贴板历史列表查询结果 */
+export interface ClipboardListResponse {
+  items: ClipboardItemVO[];
+  totalCount: number;
+  paused: boolean;
+}
+
 /** 单套多环境连接配置 */
 export interface ConnectionProfile {
   id: string;
@@ -174,6 +208,7 @@ export interface ShellSnapshot {
   pinEnabled?: boolean;
   pinLocked?: boolean;
   idleLockMinutes?: IdleLockMinutes;
+  clipboardPaused?: boolean;
   isDebugBuild?: boolean;
 }
 

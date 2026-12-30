@@ -6,6 +6,15 @@
  * @since 2026-12-30
  */
 
+export {
+  clearClipboardHistory,
+  deleteClipboardItem,
+  listClipboardHistory,
+  readClipboardImageDataUrl,
+  setClipboardPaused,
+  toggleClipboardPin,
+  writeClipboardItemToSystem,
+} from './clipboard';
 export { SOLID_EVENTS, listenTauriEvent, useTauriEvent, type SolidEventName } from './events';
 export {
   bootstrapDesktopSession,
@@ -71,6 +80,10 @@ export {
   type ApiErrorKind,
   type AuthStatus,
   type CaptchaVO,
+  type ClipboardItemKind,
+  type ClipboardItemVO,
+  type ClipboardListResponse,
+  type ClipboardQueryInput,
   type CloseBehavior,
   type ConnectionProfile,
   type DesktopApiError,

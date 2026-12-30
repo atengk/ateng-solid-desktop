@@ -151,6 +151,7 @@ function resetShellStore(): void {
     pinEnabled: false,
     pinLocked: false,
     idleLockMinutes: 15,
+    clipboardPaused: false,
     pendingRecoveryCodes: null,
     profileModalOpen: false,
   });

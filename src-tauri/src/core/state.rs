@@ -90,6 +90,7 @@ pub struct ShellSnapshot {
     pub pin_enabled: bool,
     pub pin_locked: bool,
     pub idle_lock_minutes: u32,
+    pub clipboard_paused: bool,
     pub is_debug_build: bool,
 }
 
@@ -118,6 +119,7 @@ struct ShellInnerState {
     current_user: Option<AdminProfileSnapshot>,
     pin_enabled: bool,
     pin_locked: bool,
+    clipboard_paused: bool,
 }
 
 /// 托管于 `tauri::Manager::manage` 的进程级桌面壳状态真源
@@ -148,6 +150,7 @@ impl ShellRuntimeState {
                 current_user: None,
                 pin_enabled: false,
                 pin_locked: false,
+                clipboard_paused: false,
             }),
             app_version: init.app_version,
             keyring_mode: init.keyring_mode,
@@ -178,6 +181,7 @@ impl ShellRuntimeState {
             pin_enabled: guard.pin_enabled,
             pin_locked: guard.pin_locked,
             idle_lock_minutes: guard.idle_lock_minutes,
+            clipboard_paused: guard.clipboard_paused,
             is_debug_build: cfg!(debug_assertions),
         }
     }
@@ -202,6 +206,39 @@ impl ShellRuntimeState {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .pin_locked
+    }
+
+    /// 读取当前剪贴板历史是否处于手动隐私暂停态
+    pub fn is_clipboard_paused(&self) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clipboard_paused
+    }
+
+    /// 判断后台低功耗剪贴板监控线程此刻是否允许采集入库（须已登录/离线受控、未锁屏且未开启隐私暂停）
+    pub fn should_capture_clipboard(&self) -> bool {
+        let guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        matches!(
+            guard.auth_status,
+            AuthStatus::Authenticated | AuthStatus::Offline
+        ) && !guard.pin_locked
+            && !guard.clipboard_paused
+    }
+
+    /// 原子切换剪贴板隐私暂停状态并返回最新快照
+    pub fn set_clipboard_paused(&self, paused: bool) -> ShellSnapshot {
+        {
+            let mut guard = self
+                .inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard.clipboard_paused = paused;
+        }
+        self.snapshot()
     }
 
     /// 获取当前请求 `Accept-Language` 值

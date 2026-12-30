@@ -17,6 +17,8 @@ export const SOLID_EVENTS = {
   DEEP_LINK: 'solid://deep-link',
   /** 401 单飞会话失效全局广播 */
   SESSION_EXPIRED: 'solid://session-expired',
+  /** 本地剪贴板历史新增或变更广播（纯本机分发） */
+  CLIPBOARD_CHANGED: 'solid://clipboard-changed',
 } as const;
 
 export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];

@@ -16,14 +16,16 @@ use tauri_plugin_deep_link::DeepLinkExt;
 
 use crate::core::brand::{APP_IDENTIFIER, AUXILIARY_WINDOW_DENYLIST, EVENT_DEEP_LINK};
 use crate::core::clipboard_guard::SensitiveClipboardExemption;
+use crate::core::clipboard_history::spawn_clipboard_watcher;
 use crate::core::commands::{
     auth_bootstrap_session, auth_hydrate_info, auth_login, auth_logout,
-    auth_save_recovery_codes_txt, auth_update_password, clipboard_write_sensitive, device_reset_id,
-    diagnostics_export_zip, focus_main_window, gateway_request, load_persisted_shell_data,
-    pin_configure, pin_disable, pin_forgot_reset, pin_lock_now, pin_unlock, profile_delete,
-    profile_list, profile_probe, profile_save, profile_switch, shell_get_snapshot,
-    shell_set_close_behavior, shell_set_idle_lock_minutes, shell_set_locale, shell_set_theme,
-    shell_show_main_window,
+    auth_save_recovery_codes_txt, auth_update_password, clipboard_clear_all, clipboard_delete_item,
+    clipboard_list, clipboard_read_image_data_url, clipboard_set_paused, clipboard_toggle_pin,
+    clipboard_write_item, clipboard_write_sensitive, device_reset_id, diagnostics_export_zip,
+    focus_main_window, gateway_request, load_persisted_shell_data, pin_configure, pin_disable,
+    pin_forgot_reset, pin_lock_now, pin_unlock, profile_delete, profile_list, profile_probe,
+    profile_save, profile_switch, shell_get_snapshot, shell_set_close_behavior,
+    shell_set_idle_lock_minutes, shell_set_locale, shell_set_theme, shell_show_main_window,
 };
 use crate::core::gateway::GatewayRuntime;
 use crate::core::pin_lock::PinLockManager;
@@ -97,6 +99,9 @@ pub fn run() {
             app.manage(PinLockManager::default());
             app.manage(SensitiveClipboardExemption::default());
 
+            // 启动纯本地零上云低功耗后台剪贴板监控线程
+            spawn_clipboard_watcher(app_handle.clone());
+
             // macOS 保持 Overlay 原生红黄绿交通灯；Windows / Linux 显窗前移除系统标题栏启用 42px 自绘标题栏
             #[cfg(not(target_os = "macos"))]
             if let Some(main_window) = app.get_webview_window(crate::core::brand::MAIN_WINDOW_LABEL)
@@ -141,6 +146,13 @@ pub fn run() {
             diagnostics_export_zip,
             device_reset_id,
             clipboard_write_sensitive,
+            clipboard_list,
+            clipboard_toggle_pin,
+            clipboard_delete_item,
+            clipboard_clear_all,
+            clipboard_set_paused,
+            clipboard_write_item,
+            clipboard_read_image_data_url,
             auth_save_recovery_codes_txt,
         ])
         .run(tauri::generate_context!())

@@ -15,6 +15,7 @@ import {
   logoutDesktopSession,
   resetDesktopDeviceId,
   saveConnectionProfile,
+  setClipboardPaused,
   setCloseBehaviorPreference,
   setIdleLockMinutesPreference,
   setLocalePreference,
@@ -84,6 +85,7 @@ export interface ShellStoreState {
   pinEnabled: boolean;
   pinLocked: boolean;
   idleLockMinutes: IdleLockMinutes;
+  clipboardPaused: boolean;
   pendingRecoveryCodes: string[] | null;
   profileModalOpen: boolean;
 
@@ -93,6 +95,7 @@ export interface ShellStoreState {
   updateLocaleMode: (mode: LocaleMode) => Promise<void>;
   updateCloseBehavior: (behavior: CloseBehavior) => Promise<void>;
   updateIdleLockMinutes: (minutes: IdleLockMinutes) => Promise<void>;
+  updateClipboardPaused: (paused: boolean) => Promise<void>;
   syncSystemPrefersDark: (prefersDark: boolean) => void;
   setIsMaximized: (maximized: boolean) => void;
   setEnabledExtensions: (extensions: string[]) => void;
@@ -144,6 +147,7 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
   pinEnabled: false,
   pinLocked: false,
   idleLockMinutes: 15,
+  clipboardPaused: false,
   pendingRecoveryCodes: null,
   profileModalOpen: false,
 
@@ -210,6 +214,7 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       pinEnabled: snapshot.pinEnabled ?? current.pinEnabled,
       pinLocked: snapshot.pinLocked ?? current.pinLocked,
       idleLockMinutes: snapshot.idleLockMinutes ?? current.idleLockMinutes,
+      clipboardPaused: snapshot.clipboardPaused ?? current.clipboardPaused,
     });
   },
 
@@ -236,6 +241,12 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
   updateIdleLockMinutes: async (minutes) => {
     set({ idleLockMinutes: minutes });
     const updated = await setIdleLockMinutesPreference(minutes);
+    get().applyHostSnapshot(updated);
+  },
+
+  updateClipboardPaused: async (paused) => {
+    set({ clipboardPaused: paused });
+    const updated = await setClipboardPaused(paused);
     get().applyHostSnapshot(updated);
   },
 

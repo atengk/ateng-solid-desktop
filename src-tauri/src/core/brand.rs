@@ -27,3 +27,6 @@ pub const EVENT_DEEP_LINK: &str = "solid://deep-link";
 
 /// 401 单飞会话失效全局广播事件名
 pub const EVENT_SESSION_EXPIRED: &str = "solid://session-expired";
+
+/// 本地剪贴板历史新增或变更广播事件名（仅本机内部分发，零上云）
+pub const EVENT_CLIPBOARD_CHANGED: &str = "solid://clipboard-changed";

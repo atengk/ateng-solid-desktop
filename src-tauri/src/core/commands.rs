@@ -20,9 +20,15 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_store::StoreExt;
 
 use super::brand::{
-    EVENT_SESSION_EXPIRED, EVENT_STATE_CHANGED, MAIN_WINDOW_LABEL, PREFERENCES_STORE_FILE,
+    EVENT_CLIPBOARD_CHANGED, EVENT_SESSION_EXPIRED, EVENT_STATE_CHANGED, MAIN_WINDOW_LABEL,
+    PREFERENCES_STORE_FILE,
 };
 use super::clipboard_guard::SensitiveClipboardExemption;
+use super::clipboard_history::{
+    clear_clipboard_history, delete_clipboard_item, load_item_for_restore, query_clipboard_items,
+    read_clipboard_image_data_url, set_clipboard_item_pinned, ClipboardItemVO,
+    ClipboardListResponse, ClipboardQueryInput, ClipboardRestorePayload,
+};
 use super::device::{generate_device_id, is_valid_device_id};
 use super::diagnostics::{
     export_sanitized_diagnostics_zip, DiagnosticsExportResult, DiagnosticsSummary,
@@ -919,9 +925,129 @@ pub fn clipboard_write_sensitive(
         return Err("待复制的敏感内容不能为空".to_string());
     }
     exemption.register_text(&text);
+    if app.clipboard().write_secret(&text).is_ok() {
+        return Ok(());
+    }
     app.clipboard()
         .write_text(text)
         .map_err(|err| format!("写入系统剪贴板失败: {err}"))
+}
+
+/// 查询当前登录态隔离库内的本地剪贴板历史（支持中文 FTS5 trigram 与 1~2 字符短词双路由检索）
+#[tauri::command]
+pub fn clipboard_list(
+    state: State<'_, ShellRuntimeState>,
+    vault_manager: State<'_, VaultManager>,
+    query: Option<ClipboardQueryInput>,
+) -> Result<ClipboardListResponse, String> {
+    let q = query.unwrap_or_default();
+    let paused = state.is_clipboard_paused();
+    if !vault_manager.has_active() {
+        return Ok(ClipboardListResponse {
+            items: Vec::new(),
+            total_count: 0,
+            paused,
+        });
+    }
+    let (items, total_count) =
+        vault_manager.with_active(|vault| query_clipboard_items(vault, &q))?;
+    Ok(ClipboardListResponse {
+        items,
+        total_count,
+        paused,
+    })
+}
+
+/// 切换剪贴板历史条目置顶状态（置顶项永不被 500 条 FIFO 自动淘汰）
+#[tauri::command]
+pub fn clipboard_toggle_pin(
+    app: AppHandle,
+    vault_manager: State<'_, VaultManager>,
+    id: String,
+    pinned: bool,
+) -> Result<ClipboardItemVO, String> {
+    let updated =
+        vault_manager.with_active(|vault| set_clipboard_item_pinned(vault, &id, pinned))?;
+    let _ = app.emit(EVENT_CLIPBOARD_CHANGED, ());
+    Ok(updated)
+}
+
+/// 删除单条剪贴板历史并物理清理无引用的本地图片缓存
+#[tauri::command]
+pub fn clipboard_delete_item(
+    app: AppHandle,
+    vault_manager: State<'_, VaultManager>,
+    id: String,
+) -> Result<bool, String> {
+    let deleted = vault_manager.with_active(|vault| delete_clipboard_item(vault, &id))?;
+    if deleted {
+        let _ = app.emit(EVENT_CLIPBOARD_CHANGED, ());
+    }
+    Ok(deleted)
+}
+
+/// 清空当前隔离库全部剪贴板历史并同步清空 `clipboard_blobs/` 目录
+#[tauri::command]
+pub fn clipboard_clear_all(
+    app: AppHandle,
+    vault_manager: State<'_, VaultManager>,
+) -> Result<usize, String> {
+    let deleted = vault_manager.with_active(clear_clipboard_history)?;
+    let _ = app.emit(EVENT_CLIPBOARD_CHANGED, ());
+    Ok(deleted)
+}
+
+/// 一键切换本地剪贴板隐私暂停记录状态并广播至全部窗口
+#[tauri::command]
+pub fn clipboard_set_paused(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    paused: bool,
+) -> Result<ShellSnapshot, String> {
+    let snapshot = state.set_clipboard_paused(paused);
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    let _ = app.emit(EVENT_CLIPBOARD_CHANGED, ());
+    Ok(snapshot)
+}
+
+/// 将指定本地剪贴板历史条目（文本/代码/图片）一键回写系统剪贴板并登记一次性豁免防重入
+#[tauri::command]
+pub fn clipboard_write_item(
+    app: AppHandle,
+    vault_manager: State<'_, VaultManager>,
+    exemption: State<'_, SensitiveClipboardExemption>,
+    id: String,
+) -> Result<(), String> {
+    let payload = vault_manager.with_active(|vault| load_item_for_restore(vault, &id))?;
+    match payload {
+        ClipboardRestorePayload::Text { text, content_hash } => {
+            exemption.register_hash(&content_hash);
+            app.clipboard()
+                .write_text(text)
+                .map_err(|err| format!("回写文本至系统剪贴板失败: {err}"))
+        }
+        ClipboardRestorePayload::Image {
+            rgba,
+            width,
+            height,
+            content_hash,
+        } => {
+            exemption.register_hash(&content_hash);
+            let image = tauri::image::Image::new_owned(rgba, width, height);
+            app.clipboard()
+                .write_image(&image)
+                .map_err(|err| format!("回写图片至系统剪贴板失败: {err}"))
+        }
+    }
+}
+
+/// 读取当前隔离库中指定剪贴板图片条目的 Base64 Data URL 缩略预览
+#[tauri::command]
+pub fn clipboard_read_image_data_url(
+    vault_manager: State<'_, VaultManager>,
+    id: String,
+) -> Result<String, String> {
+    vault_manager.with_active(|vault| read_clipboard_image_data_url(vault, &id))
 }
 
 /// 将 MFA 首绑一次性 8 组恢复码安全另存为纯文本 `.txt` 文件

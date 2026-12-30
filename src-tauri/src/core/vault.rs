@@ -183,6 +183,30 @@ impl VaultManager {
         guard.as_ref().map(|v| v.scope.clone())
     }
 
+    /// 判断当前是否已打开任意登录态对应的隔离库
+    pub fn has_active(&self) -> bool {
+        let guard = self
+            .active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.is_some()
+    }
+
+    /// 在锁保护下访问当前激活的物理隔离库实例（未登录或已关闭时返回友好错误）
+    pub fn with_active<F, R>(&self, f: F) -> Result<R, String>
+    where
+        F: FnOnce(&ScopedLocalVault) -> Result<R, String>,
+    {
+        let guard = self
+            .active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(vault) = guard.as_ref() else {
+            return Err("当前未打开本地离线隔离库（请先登录）".to_string());
+        };
+        f(vault)
+    }
+
     /// 关闭匹配句柄并递归物理销毁指定三元组的全部隔离目录（`vault.db`、`clipboard_blobs/`、`temp/`）
     pub fn shred_vault(&self, scope: &VaultScope) -> Result<bool, String> {
         {
@@ -268,6 +292,49 @@ fn run_migrations(conn: &Connection) -> Result<(), String> {
         .map_err(|err| format!("登记迁移版本 001 失败: {err}"))?;
     }
 
+    let applied_v2: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM vault_migrations WHERE version = 2",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|err| format!("查询迁移版本 002 失败: {err}"))?;
+
+    if applied_v2 == 0 {
+        conn.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_clipboard_items_order
+                ON clipboard_items(pinned DESC, updated_at DESC);
+             CREATE INDEX IF NOT EXISTS idx_clipboard_items_kind_order
+                ON clipboard_items(kind, pinned DESC, updated_at DESC);
+
+             CREATE TRIGGER IF NOT EXISTS clipboard_items_ai AFTER INSERT ON clipboard_items BEGIN
+                INSERT INTO clipboard_items_fts(rowid, title, text_content)
+                VALUES (new.rowid, new.title, new.text_content);
+             END;
+
+             CREATE TRIGGER IF NOT EXISTS clipboard_items_ad AFTER DELETE ON clipboard_items BEGIN
+                INSERT INTO clipboard_items_fts(clipboard_items_fts, rowid, title, text_content)
+                VALUES ('delete', old.rowid, old.title, old.text_content);
+             END;
+
+             CREATE TRIGGER IF NOT EXISTS clipboard_items_au AFTER UPDATE OF title, text_content ON clipboard_items BEGIN
+                INSERT INTO clipboard_items_fts(clipboard_items_fts, rowid, title, text_content)
+                VALUES ('delete', old.rowid, old.title, old.text_content);
+                INSERT INTO clipboard_items_fts(rowid, title, text_content)
+                VALUES (new.rowid, new.title, new.text_content);
+             END;
+
+             INSERT INTO clipboard_items_fts(clipboard_items_fts) VALUES('rebuild');",
+        )
+        .map_err(|err| format!("执行隔离库迁移 002（剪贴板索引与 FTS5 触发器）失败: {err}"))?;
+
+        conn.execute(
+            "INSERT INTO vault_migrations (version, name, applied_at) VALUES (2, ?1, ?2)",
+            rusqlite::params!["002_clipboard_indexes_and_fts_triggers", unix_epoch_secs()],
+        )
+        .map_err(|err| format!("登记迁移版本 002 失败: {err}"))?;
+    }
+
     Ok(())
 }
 
@@ -311,7 +378,7 @@ mod tests {
         let vault_b = ScopedLocalVault::open(dir.path(), scope_b).expect("open vault b");
         assert_eq!(vault_b.get_meta("last_user").expect("read isolated"), None);
 
-        // 校验 FTS5 trigram 虚拟表支持中文连续子串检索
+        // 校验 FTS5 trigram 虚拟表经触发器自动同步并支持中文连续子串检索
         vault_a
             .connection()
             .execute(
@@ -320,14 +387,6 @@ mod tests {
                 [],
             )
             .expect("insert clipboard row");
-        vault_a
-            .connection()
-            .execute(
-                "INSERT INTO clipboard_items_fts (rowid, title, text_content)
-                 SELECT rowid, title, text_content FROM clipboard_items WHERE id = 'c1'",
-                [],
-            )
-            .expect("index fts5 row");
         let hits: i64 = vault_a
             .connection()
             .query_row(

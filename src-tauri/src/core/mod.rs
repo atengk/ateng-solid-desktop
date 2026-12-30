@@ -5,6 +5,7 @@
 
 pub mod brand;
 pub mod clipboard_guard;
+pub mod clipboard_history;
 pub mod commands;
 pub mod device;
 pub mod diagnostics;
