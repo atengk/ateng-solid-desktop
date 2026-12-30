@@ -13,7 +13,7 @@
 - **前后端对称无环分层**：
   - 前端：`src/bridge/`（唯一 IPC / HTTP / 事件适配层，内置防 `React.StrictMode` 双挂载泄漏的 `useTauriEvent` Hook；ESLint `no-restricted-imports` 严禁业务层裸调 `@tauri-apps/api` 或插件）➔ `src/core/` ➔ `src/modules/ext-<id>/`（7 项扩展零横向耦合）➔ `src/app/extension-wiring.ts`；
   - Rust：`src-tauri/src/core/` ➔ `src-tauri/src/modules/`；Tauri Capabilities 按「窗口 × 扩展」拆分为 `capabilities/core-*.json` 与 `capabilities/ext-<id>.json`。
-- **8 类零假占位扩展槽位与 `EXT:*` 围栏**：所有扩展挂载统一收口于 `src/app/extension-wiring.ts` 与 `// === EXT:<ID>:START/END ===` 围栏，并叠加运行态 `enabledExtensions` 双重门控；未开启扩展时零假占位页，导航轨干净收敛为 3 项常驻入口（聚焦 / 剪贴板历史 / 设置）。
+- **10 类零假占位扩展槽位与 `EXT:*` 双态真裁剪围栏**：所有扩展挂载统一收口于 `src/app/extension-wiring.ts`、`src/bridge/index.ts` 及 Rust 侧 `EXT:<ID>` 对称围栏，叠加运行态 `enabledExtensions` 与可选 `requiredPermissions`（支持 `*:*:*`）三重门控，并由 `pnpm check:ext-prune` 临时副本物理实剪守护；未开启扩展时零假占位页，导航轨干净收敛为 3 项常驻入口（聚焦 / 剪贴板历史 / 设置）。
 - **WebView 兼容性策略（Browser Support）**：本仓运行于系统原生 Evergreen WebView（Windows Edge WebView2 / macOS WKWebView / Linux WebKit2GTK 4.1），优先采用 Baseline Widely Available 现代 Web 能力（`color-scheme`、`light-dark()`、`scrollbar-color` 等），对 Newly Available 特性保留 `<= 20` 行零依赖 CSS/JS 渐进回退。
 
 ---

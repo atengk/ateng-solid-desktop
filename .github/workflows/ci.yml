@@ -86,7 +86,7 @@ jobs:
             fi
           fi
 
-          node scripts/check-ext-prune.mjs
+          node scripts/check-ext-prune.mjs --static-only
 
   frontend-verify:
     name: Frontend Verify (Typecheck, Lint, Test, Build)

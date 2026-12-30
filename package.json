@@ -21,7 +21,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "tauri": "tauri",
-    "check:ext-prune": "node scripts/check-ext-prune.mjs"
+    "check:ext-prune": "node scripts/check-ext-prune.mjs --require-tsc"
   },
   "dependencies": {
     "@atlaskit/pragmatic-drag-and-drop": "^4.0.2",

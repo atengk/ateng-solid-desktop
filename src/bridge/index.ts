@@ -48,6 +48,7 @@ export {
   toggleSpotlightWindow,
   type ParsedDeepLink,
 } from './desktop';
+// === EXT:DESKTOP:START ===
 export {
   checkExtDesktopUpdatePolicy,
   clearExtDesktopSecurityNotice,
@@ -72,6 +73,8 @@ export {
   type UpdateProgressPayload,
   type UpdaterCapabilityInfo,
 } from './ext-desktop';
+// === EXT:DESKTOP:END ===
+// === EXT:DOCUMENT:START ===
 export {
   DOC_RESULT_CODE_ARTIFACT_CLEANED,
   DOC_RESULT_CODE_PRINT_LIMIT_EXCEEDED,
@@ -116,6 +119,8 @@ export {
   type NativePrinterInfo,
   type OpenInReaderResult,
 } from './ext-document';
+// === EXT:DOCUMENT:END ===
+// === EXT:FILE:START ===
 export {
   buildPublicFileShareUrl,
   cancelFileUpload,
@@ -149,6 +154,8 @@ export {
   type FileUploadTaskStatus,
   type PersonalFileDownloadResult,
 } from './ext-file';
+// === EXT:FILE:END ===
+// === EXT:TASK_CENTER:START ===
 export {
   cancelMyAsyncTask,
   downloadAndRevealTaskArtifact,
@@ -168,6 +175,8 @@ export {
   type TaskPageResult,
   type TaskRecentOverviewVO,
 } from './ext-task-center';
+// === EXT:TASK_CENTER:END ===
+// === EXT:NOTICE:START ===
 export {
   DEFAULT_NOTICE_PREFERENCES,
   getExtNoticeSnapshot,
@@ -196,6 +205,8 @@ export {
   type NoticeUserPrefUpdateRequest,
   type NoticeUserPrefVO,
 } from './ext-notice';
+// === EXT:NOTICE:END ===
+// === EXT:WORKFLOW:START ===
 export {
   approveWorkflowTask,
   batchApproveWorkflowTasks,
@@ -246,6 +257,8 @@ export {
   type WorkflowUserOptionVO,
   type WorkflowWorkbenchCountsVO,
 } from './ext-workflow';
+// === EXT:WORKFLOW:END ===
+// === EXT:WORKSPACE:START ===
 export {
   copyPlainTextToClipboard,
   copyWorkspaceSnippet,
@@ -294,6 +307,7 @@ export {
   type WorkspaceTodoRecord,
   type WorkspaceTodoStatus,
 } from './ext-workspace';
+// === EXT:WORKSPACE:END ===
 export { SOLID_EVENTS, listenTauriEvent, useTauriEvent, type SolidEventName } from './events';
 export {
   bootstrapDesktopSession,
