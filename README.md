@@ -92,7 +92,7 @@ pnpm dev
 # 3. 拉起 Tauri 原生桌面开发窗口
 pnpm tauri dev
 
-# 4. 推送前全量离线质量门禁（含 7 扩展临时副本双态真裁剪验证）
+# 4. 推送前八步全量离线质量门禁（含自适应扩展临时副本双态真裁剪验证）
 pnpm typecheck
 pnpm lint
 pnpm test
@@ -103,9 +103,30 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
+### 4.1 聚合根工作区联动与单仓白标脱壳（`v1.5`）
+
+- **全栈工作区运行时编排（根仓 `scripts/solid.sh`）**：
+  - `bash scripts/solid.sh check desktop`：巡检 Node / pnpm / Rust / 端口 `28003` 与 Windows MSVC 链接器状态；
+  - `bash scripts/solid.sh start desktop`（默认后台托管纯浏览器 `28003`）或 `bash scripts/solid.sh start desktop --native`（前台运行 `pnpm tauri dev`）；
+  - `bash scripts/solid.sh build desktop [--frontend-only|--bundle]`：默认执行八步离线门禁，支持纯前端五步降级或追加原生打包。
+- **单仓独立白标脱壳（`scripts/customize.sh`）**：支持独立检出本仓后一步完成四域改名、品牌换色/换标与任意桌面扩展裁剪（允许 `--extensions none` 纯内核常驻态或任意扩展子集；单仓无后端 `javaPackage` 时须显式传入 `--desktop-id`）：
+
+```bash
+# 示例：单仓脱壳为自定义品牌并仅保留 ext-file（或 --extensions none 裁回纯内核）
+bash scripts/customize.sh \
+  --mode full --topology single \
+  --slug acme-desk --brand "Acme Desk" \
+  --desktop-id com.acme.desk.desktop \
+  --desktop-scheme acme-desk \
+  --extensions file --primary-color "#0f766e" \
+  --dry-run --json
+```
+
+> 若脱壳时传入 `--logo <svg/png/webp>`，工具会同步预置 `src-tauri/icons/source-logo.<ext>`，按需执行 `pnpm tauri icon src-tauri/icons/source-logo.<ext>` 刷新跨平台原生多分辨率图标；完整三端编译、三档渐进式签名与真机签收手册见 [`docs/deployment.md`](./docs/deployment.md)。
+
 ---
 
 ## 5. 许可证与文档导航
 
 - **开源协议**：[Apache License 2.0](./LICENSE)（`Copyright 2026 Ateng (atengk)`）
-- **工程与 AI 文档**：[`AGENTS.md`](./AGENTS.md) · [`CONTEXT.md`](./CONTEXT.md) · [`llms.txt`](./llms.txt) · [`src/modules/README.md`](./src/modules/README.md) · [`docs/adr/README.md`](./docs/adr/README.md) · [`docs/specs/README.md`](./docs/specs/README.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`SECURITY.md`](./SECURITY.md)
+- **工程与 AI 文档**：[`docs/deployment.md`](./docs/deployment.md) · [`AGENTS.md`](./AGENTS.md) · [`CONTEXT.md`](./CONTEXT.md) · [`llms.txt`](./llms.txt) · [`src/modules/README.md`](./src/modules/README.md) · [`docs/adr/README.md`](./docs/adr/README.md) · [`docs/specs/README.md`](./docs/specs/README.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`SECURITY.md`](./SECURITY.md)

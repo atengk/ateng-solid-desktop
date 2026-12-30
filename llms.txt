@@ -4,12 +4,13 @@
 
 ## 核心文档导航
 
-- [项目门面与能力全景矩阵 (README.md)](./README.md): 四类窗口路由、全量核心与 7 项扩展 Tauri Commands、10 类扩展槽位、三层存储、零外挂本机直打、安全红线与开发命令
+- [三端构建、签名发布与真机签收手册 (docs/deployment.md)](./docs/deployment.md): Windows MSVC / macOS / Linux 构建前置、本地忽略配置红线、三档渐进式签名与热更新 Secrets 矩阵、`pnpm tauri icon` 刷新指引及非阻塞真机人工签收清单
+- [项目门面与能力全景矩阵 (README.md)](./README.md): 四类窗口路由、全量核心与 7 项扩展 Tauri Commands、10 类扩展槽位、三层存储、零外挂本机直打、单仓白标脱壳（`v1.5`）与开发命令
 - [工程规范 (AGENTS.md)](./AGENTS.md): 前端 `ateng-ui` 豁免、禁用依赖黑名单、Rust 托管网关凭据边界、无环分层与双速 CI 门禁
 - [领域词汇表 (CONTEXT.md)](./CONTEXT.md): 15 项桌面端核心业务术语与禁用反模式词唯一真源
 - [扩展切片目录说明 (src/modules/README.md)](./src/modules/README.md): 7 项官方扩展零横向耦合边界、权限门控与实剪守卫说明
 - [架构决策看板 (docs/adr/README.md)](./docs/adr/README.md): 子仓不可逆运行时权衡记录（[`ADR-0001`](./docs/adr/0001-rust-managed-gateway-scoped-vault-and-multi-window-runtime.md) · [`ADR-0002`](./docs/adr/0002-zero-coupling-extension-runtime-and-native-spooler-printing.md)）
-- [内部规格索引 (docs/specs/README.md)](./docs/specs/README.md): 桌面端分期规格追踪指针（`Spec 13C` 与 `Spec 13D` 已完成交付）
+- [内部规格索引 (docs/specs/README.md)](./docs/specs/README.md): 桌面端分期规格追踪指针（`Spec 13C`、`Spec 13D` 与 `Spec 13E` 已完成工程交付与 1:1 文档收口）
 - [跨端契约规范 (docs/agents/contracts.md)](./docs/agents/contracts.md): 根仓单向同步的统一响应信封、错误码段、多设备请求头与端口规约
 - [编码与注释规范 (docs/agents/coding-standards.md)](./docs/agents/coding-standards.md): 根仓单向同步的代码组织与有效中文注释规范
 - [文档 1:1 保真规范 (docs/agents/documentation-specification.md)](./docs/agents/documentation-specification.md): 根仓单向同步的文档维护基线
@@ -23,6 +24,7 @@
 - `src/modules/ext-*/`: 7 项零横向耦合官方桌面扩展切片（`ext-desktop`、`ext-workspace`、`ext-notice`、`ext-workflow`、`ext-file`、`ext-document`、`ext-task-center`）
 - `src-tauri/src/core/`: Rust 托管网关（含二进制流、长连 SSE 与零令牌预签名客户端）、`ExtensionRuntimeHub` 跨窗状态中心、OS Keyring、三维哈希 `Scoped Local Vault`（含 `vault_ext_migrations`）、离线 PIN、脱敏诊断包、剪贴板历史、单屏截屏、系统托盘与全局热键
 - `src-tauri/src/modules/`: 7 项对称无环 Rust 扩展运行时（`ext_desktop.rs`、`ext_workspace.rs`、`ext_notice.rs`、`ext_workflow.rs`、`ext_file.rs`、`ext_document.rs`、`ext_task_center.rs`）
-- `src-tauri/capabilities/`: 核心窗口最小权限清单（`core-main.json` / `core-spotlight.json` / `core-tray.json` / `capture-overlay.json` / `core-capture.json`）+ 7 份独立最小权限扩展清单（`ext-{desktop,workspace,notice,workflow,file,document,task-center}.json`）
-- `scripts/check-ext-prune.mjs`: 7 扩展双态真裁剪守卫（静态围栏/Capability/黑名单/零耦合 + 4 组系统临时目录副本物理剥离实跑 `tsc --noEmit`）
-- `test/`: 7 组 `test/core/` 核心测试 + 7 组 `test/modules/` 扩展与全 7 扩展联合回归测试（最高 IPC 接缝）
+- `src-tauri/capabilities/`: 核心窗口最小权限清单（`core-main.json` / `core-spotlight.json` / `core-tray.json` / `core-capture.json`）+ 7 份独立最小权限扩展清单（`ext-{desktop,workspace,notice,workflow,file,document,task-center}.json`）
+- `scripts/check-ext-prune.mjs`: 自适应扩展双态真裁剪守卫（按实际留存扩展自动校验静态围栏/Capability/黑名单/零耦合 + 系统临时目录副本物理剥离实跑 `tsc --noEmit`）
+- `scripts/customize.sh` & `scripts/customize/`: 根仓同步分发的单仓独立白标脱壳引擎（`SCHEMA_VERSION = '1.5'`，支持 `single-desktop` 四域改名、换标换色与任意扩展/纯内核裁剪）
+- `test/`: 7 组 `test/core/` 核心测试 + 7 份独立扩展单测与 `all-extensions-integration.test.tsx` 全扩展联合回归测试（最高 IPC 接缝）
