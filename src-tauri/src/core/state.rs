@@ -492,15 +492,13 @@ mod tests {
 
     #[test]
     fn extract_deep_link_matches_case_insensitive_scheme() {
+        let expected_uri = format!("{}://notice/42", URL_SCHEME.to_ascii_uppercase());
         let args = vec![
-            "ateng-solid-desktop.exe".to_string(),
+            "desktop-app.exe".to_string(),
             "--flag".to_string(),
-            "SOLID-DESKTOP://notice/42".to_string(),
+            expected_uri.clone(),
         ];
-        assert_eq!(
-            extract_deep_link_from_args(&args),
-            Some("SOLID-DESKTOP://notice/42".to_string())
-        );
+        assert_eq!(extract_deep_link_from_args(&args), Some(expected_uri));
 
         let non_matching = vec![
             "https://example.com".to_string(),

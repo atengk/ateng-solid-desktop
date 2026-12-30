@@ -33,6 +33,8 @@ use serde_json::Value;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::core::brand::APP_SHORT_NAME;
+
 use crate::core::commands::{build_gateway_context, handle_session_expired};
 use crate::core::gateway::{ApiErrorKind, DesktopApiError, GatewayRequestContext, GatewayRuntime};
 use crate::core::state::ShellRuntimeState;
@@ -369,12 +371,13 @@ pub fn normalize_print_job_options(
         ));
     }
 
+    let default_job_title = format!("{APP_SHORT_NAME} Document");
     let raw_title = req
         .job_title
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("Ateng Solid Document");
+        .unwrap_or(&default_job_title);
     let job_title: String = raw_title
         .chars()
         .filter(|ch| !ch.is_control())
@@ -391,7 +394,7 @@ pub fn normalize_print_job_options(
         margin_left_mm,
         copies,
         job_title: if job_title.is_empty() {
-            "Ateng Solid Document".to_string()
+            default_job_title
         } else {
             job_title
         },

@@ -4,6 +4,18 @@
 //! @author Ateng
 //! @since 2026-12-30
 
+/// 应用简短品牌名（用于辅助窗口与打印任务默认标题）
+pub const APP_SHORT_NAME: &str = "Ateng Solid";
+
+/// 应用完整展示名称（用于系统托盘、权限提示与导出文件头）
+pub const APP_DISPLAY_NAME: &str = "Ateng Solid Desktop";
+
+/// 本地非敏感存储与导出文件前缀（与前端 `BRAND_CONFIG.storagePrefix` 保持对称）
+pub const APP_STORAGE_PREFIX: &str = "solid-desktop";
+
+/// Rust HTTP 网关 User-Agent 产品名（版本号自动绑定 `Cargo.toml` 包版本）
+pub const APP_USER_AGENT_PRODUCT: &str = "AtengSolidDesktop";
+
 /// Tauri Reverse-DNS 唯一应用标识（同时作为 OS Keyring Service 绑定名）
 pub const APP_IDENTIFIER: &str = "io.github.atengk.solid.desktop";
 

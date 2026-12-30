@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
-use super::brand::{EVENT_EXT_BADGES_CHANGED, TRAY_ICON_ID};
+use super::brand::{APP_DISPLAY_NAME, EVENT_EXT_BADGES_CHANGED, TRAY_ICON_ID};
 
 /// 托盘贴靠弹层展示的轻量扩展动态条目（严禁包含敏感凭据或大正文）
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -384,7 +384,7 @@ impl ExtensionRuntimeHub {
 pub fn broadcast_extension_hub(app: &AppHandle, snapshot: &ExtensionHubSnapshot) {
     let _ = app.emit(EVENT_EXT_BADGES_CHANGED, snapshot);
     if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
-        let tooltip = snapshot.format_tray_tooltip("Ateng Solid Desktop");
+        let tooltip = snapshot.format_tray_tooltip(APP_DISPLAY_NAME);
         let _ = tray.set_tooltip(Some(tooltip));
     }
 }
@@ -405,22 +405,22 @@ mod tests {
         let hub = ExtensionRuntimeHub::new();
         assert_eq!(hub.snapshot().total_badge_count(), 0);
         assert_eq!(
-            hub.snapshot().format_tray_tooltip("Ateng Solid Desktop"),
-            "Ateng Solid Desktop"
+            hub.snapshot().format_tray_tooltip(APP_DISPLAY_NAME),
+            APP_DISPLAY_NAME
         );
 
         let snap = hub.set_badge("notice", 3);
         assert_eq!(snap.badges.get("notice"), Some(&3));
         assert_eq!(
-            snap.format_tray_tooltip("Ateng Solid Desktop"),
-            "Ateng Solid Desktop · 3 项待处理"
+            snap.format_tray_tooltip(APP_DISPLAY_NAME),
+            format!("{APP_DISPLAY_NAME} · 3 项待处理")
         );
 
         let snap = hub.set_badge("workflow", 105);
         assert_eq!(snap.total_badge_count(), 108);
         assert_eq!(
-            snap.format_tray_tooltip("Ateng Solid Desktop"),
-            "Ateng Solid Desktop · 99+ 项待处理"
+            snap.format_tray_tooltip(APP_DISPLAY_NAME),
+            format!("{APP_DISPLAY_NAME} · 99+ 项待处理")
         );
 
         // 超过 8 条动态摘要自动截断保护托盘弹层高度

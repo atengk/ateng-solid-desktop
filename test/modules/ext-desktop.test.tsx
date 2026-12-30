@@ -16,6 +16,7 @@ import {
   type ProfileRegistryData,
   type ShellSnapshot,
 } from '@/bridge';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
 import { CoreHomeView } from '@/core/views/CoreHomeView';
@@ -70,7 +71,7 @@ function makeShellSnapshot(overrides: Partial<ShellSnapshot> = {}): ShellSnapsho
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -93,7 +94,7 @@ function resetStores(): void {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -192,7 +193,7 @@ describe('工单 #430：ext-desktop 三维防伪擦除闭环、历史设备自�
       latestVersion: '0.3.0',
       minSupportedVersion: '0.2.0',
       releaseNotes: '包含重要安全补丁，请立即升级。',
-      downloadUrl: 'https://downloads.example.com/ateng-solid-desktop_0.3.0_amd64.deb',
+      downloadUrl: 'https://downloads.example.com/desktop-app_0.3.0_amd64.deb',
       capability: {
         mode: 'browser_download_fallback',
         hasValidPubkey: false,
@@ -265,7 +266,7 @@ describe('工单 #430：ext-desktop 三维防伪擦除闭环、历史设备自�
       expect(openUrlSpy).toHaveBeenCalledTimes(1);
     });
     expect(JSON.stringify(openUrlSpy.mock.calls[0]?.[0] ?? {})).toContain(
-      'https://downloads.example.com/ateng-solid-desktop_0.3.0_amd64.deb',
+      'https://downloads.example.com/desktop-app_0.3.0_amd64.deb',
     );
   });
 
@@ -285,7 +286,7 @@ describe('工单 #430：ext-desktop 三维防伪擦除闭环、历史设备自�
       latestVersion: '0.2.0',
       minSupportedVersion: '0.1.0',
       releaseNotes: '新增桌面扩展切片体验优化。',
-      downloadUrl: 'https://downloads.example.com/ateng-solid-desktop_0.2.0_x64-setup.exe',
+      downloadUrl: 'https://downloads.example.com/desktop-app_0.2.0_x64-setup.exe',
       capability: {
         mode: 'native_signed_updater',
         hasValidPubkey: true,

@@ -12,6 +12,7 @@ import {
   type ProfileRegistryData,
   type ShellSnapshot,
 } from '@/bridge';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
 import { CoreHomeView } from '@/core/views/CoreHomeView';
@@ -46,7 +47,7 @@ function resetShellStore(): void {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -131,7 +132,7 @@ describe('连接配置探活、内网 HTTP 警示与多态登录（#423）', () 
       localeMode: 'zh-CN',
       platform: 'windows',
       appVersion: '0.1.0',
-      urlScheme: 'solid-desktop',
+      urlScheme: BRAND_CONFIG.urlScheme,
       deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
       keyringMode: 'os_native',
       activeProfileId: 'lan-http',
@@ -221,7 +222,7 @@ describe('连接配置探活、内网 HTTP 警示与多态登录（#423）', () 
       localeMode: 'zh-CN',
       platform: 'windows',
       appVersion: '0.1.0',
-      urlScheme: 'solid-desktop',
+      urlScheme: BRAND_CONFIG.urlScheme,
       deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
       keyringMode: 'os_native',
       activeProfileId: 'prod',
@@ -322,7 +323,7 @@ describe('连接配置探活、内网 HTTP 警示与多态登录（#423）', () 
       localeMode: 'zh-CN',
       platform: 'windows',
       appVersion: '0.1.0',
-      urlScheme: 'solid-desktop',
+      urlScheme: BRAND_CONFIG.urlScheme,
       deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
       keyringMode: 'os_native',
       activeProfileId: 'prod',
@@ -358,8 +359,8 @@ describe('连接配置探活、内网 HTTP 警示与多态登录（#423）', () 
         if (req.path === '/admin/ext/auth-mfa/setup/init') {
           return {
             secret: 'JBSWY3DPEHPK3PXP',
-            otpauthUri: 'otpauth://totp/AtengSolid:zhangsan?secret=JBSWY3DPEHPK3PXP&issuer=AtengSolid',
-            issuer: 'AtengSolid',
+            otpauthUri: 'otpauth://totp/ExampleIssuer:zhangsan?secret=JBSWY3DPEHPK3PXP&issuer=ExampleIssuer',
+            issuer: 'ExampleIssuer',
             account: 'zhangsan',
             digits: 6,
             period: 30,
@@ -448,7 +449,7 @@ describe('连接配置探活、内网 HTTP 警示与多态登录（#423）', () 
           localeMode: 'zh-CN',
           platform: 'windows',
           appVersion: '0.1.0',
-          urlScheme: 'solid-desktop',
+          urlScheme: BRAND_CONFIG.urlScheme,
           deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
           keyringMode: 'memory_fallback',
           keyringDegradedReason: '未检测到系统密钥环服务，已 Fail-Closed 降级进程内存态。',
@@ -464,7 +465,7 @@ describe('连接配置探活、内网 HTTP 警示与多态登录（#423）', () 
           localeMode: 'zh-CN',
           platform: 'windows',
           appVersion: '0.1.0',
-          urlScheme: 'solid-desktop',
+          urlScheme: BRAND_CONFIG.urlScheme,
           deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
           keyringMode: 'memory_fallback',
           keyringDegradedReason: '未检测到系统密钥环服务，已 Fail-Closed 降级进程内存态。',

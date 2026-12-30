@@ -8,6 +8,7 @@ import {
 } from '@/app/extension-wiring';
 import { getRuntimeMode, getShellSnapshot } from '@/bridge';
 import { SolidBrandMark } from '@/core/components/SolidBrandMark';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { resolveEffectiveLocale, translate } from '@/core/i18n';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
@@ -29,7 +30,7 @@ function resetShellStore(): void {
     platform: 'unknown',
     arch: 'unknown',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: '',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -72,10 +73,10 @@ describe('SolidBrandMark 品牌主标三态渲染', () => {
       <SolidBrandMark
         mode="custom"
         customLogoSrc="https://example.invalid/logo.png"
-        shortName="Ateng Solid"
+        shortName="Alpha Studio"
       />,
     );
-    const img = screen.getByRole('img', { name: 'Ateng Solid' });
+    const img = screen.getByRole('img', { name: 'Alpha Studio' });
     fireEvent.error(img);
     expect(screen.getByTestId('brand-mark-monogram')).toHaveTextContent('AS');
   });
@@ -101,13 +102,13 @@ describe('三态主题与双语解析', () => {
     expect(
       document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content,
     ).toBe('dark');
-    expect(localStorage.getItem('solid-desktop:theme')).toBe('dark');
+    expect(localStorage.getItem(`${BRAND_CONFIG.storagePrefix}:theme`)).toBe('dark');
 
     applyThemeToDocument('system');
     expect(
       document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content,
     ).toBe('light dark');
-    expect(localStorage.getItem('solid-desktop:theme')).toBeNull();
+    expect(localStorage.getItem(`${BRAND_CONFIG.storagePrefix}:theme`)).toBeNull();
   });
 
   it('静态双语支持 system/zh-CN/en-US 并在其他语种时回落 zh-CN', () => {
@@ -203,7 +204,7 @@ describe('MainWindowShell 离线 IPC 冒烟与纯浏览器降级', () => {
     clearMocks();
     expect(getRuntimeMode()).toBe('browser');
     const snapshot = await getShellSnapshot();
-    expect(snapshot.urlScheme).toBe('solid-desktop');
+    expect(snapshot.urlScheme).toBe(BRAND_CONFIG.urlScheme);
     expect(snapshot.themeMode).toBe('system');
   });
 
@@ -217,7 +218,7 @@ describe('MainWindowShell 离线 IPC 冒烟与纯浏览器降级', () => {
           localeMode: 'zh-CN',
           platform: 'windows',
           appVersion: '0.1.0',
-          urlScheme: 'solid-desktop',
+          urlScheme: BRAND_CONFIG.urlScheme,
           deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
           keyringMode: 'os_native',
           activeProfileId: 'local-dev',

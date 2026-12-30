@@ -19,12 +19,12 @@
 | `main`（扩展） | `/main/inbox` | `ext-notice`（`@SaCheckLogin`） | Rust 单点 SSE 收件箱、游标补拉、`111009` 轮询降级、跨午夜专注免打扰与锁屏防窥脱敏 | `ext-notice.json` | `modules/ext-notice.test.tsx` |
 | `main`（扩展） | `/main/workflow` | `ext-workflow`（`ext:workflow:{approve,start}`） | 四页签双栏审批速办、最多 20 条快捷批量同意、常用审批语、标准表单与隔离库附件直开 | `ext-workflow.json` | `modules/ext-workflow.test.tsx` |
 | `main`（扩展） | `/main/workspace` | `ext-workspace`（`@SaCheckLogin`） | Local-First 便签（Tiptap Markdown + FTS5 + 冲突副本）、Pragmatic DnD 待办看板 + 60s 到期提醒、常用片段与脱敏同事通讯录 | `ext-workspace.json` | `modules/ext-workspace.test.tsx` |
-| `main`（扩展） | `/main/file` | `ext-file`（`@SaCheckLogin`） | 我的快传（原生拖拽 500 MB 断点快传、下载/删除、建受控外链）与我的外链（提取码显隐、复制、撤销） | `ext-file.json` | `modules/ext-file-and-task-center.test.tsx` |
+| `main`（扩展） | `/main/file` | `ext-file`（`@SaCheckLogin`） | 我的快传（原生拖拽 500 MB 断点快传、下载/删除、建受控外链）与我的外链（提取码显隐、复制、撤销） | `ext-file.json` | `modules/ext-file.test.tsx` |
 | `main`（扩展） | `/main/document` | `ext-document`（`ext:document:{record:query,template:render,govern:execute}`） | 生成记录与 `pdfjs-dist` 零凭据分页预览、零外挂本机原生直打（防重确认 + 前置 `print-audit` 准入）、模板单条套打与快速水印盖章 | `ext-document.json` | `modules/ext-document.test.tsx` |
-| `main`（右侧抽屉） | 统一「传输与任务抽屉」 | `ext-file` + `ext-task-center`（零耦合双开/单裁/双裁自适应） | 「文件传输」断点队列（暂停/续传/重建/取消）与「异步任务」6 态筛选、取消、重跑、「下载并定位」与 `dispatchBizUrl` 高亮 | `ext-file.json` · `ext-task-center.json` | `modules/ext-file-and-task-center.test.tsx` |
+| `main`（右侧抽屉） | 统一「传输与任务抽屉」 | `ext-file` + `ext-task-center`（零耦合双开/单裁/双裁自适应） | 「文件传输」断点队列（暂停/续传/重建/取消）与「异步任务」6 态筛选、取消、重跑、「下载并定位」与 `dispatchBizUrl` 高亮 | `ext-file.json` · `ext-task-center.json` | `modules/ext-file.test.tsx` · `modules/ext-task-center.test.tsx` |
 | `spotlight`（浮窗） | `/spotlight` | 纯内核 + `ext-workspace` 6 源聚合 | 零 Radix 命令面板：原生动作、环境切换、Web 书签、剪贴板与在线 6 源 / 离线 FTS5 检索 | `core-spotlight.json` | `core/tray-spotlight-shortcuts-extensions.test.tsx` |
 | `tray-popover`（弹层） | `/tray-popover` | 纯内核 + `ExtensionRuntimeHub` | 在线/离线状态、快捷动作与跨窗实时同步的扩展未读动态 | `core-tray.json` | `modules/all-extensions-integration.test.tsx` |
-| `capture-overlay` | `/capture-overlay` | 纯内核 + `ext-file` `captureActions` | 二进制帧直传、选区裁剪、4 工具 Canvas、复制/另存 PNG 与「快传并复制外链」一键 7 天出链 | `capture-overlay.json` · `ext-file.json` | `core/capture-overlay.test.tsx` |
+| `capture-overlay` | `/capture-overlay` | 纯内核 + `ext-file` `captureActions` | 二进制帧直传、选区裁剪、4 工具 Canvas、复制/另存 PNG 与「快传并复制外链」一键 7 天出链 | `core-capture.json` · `ext-file.json` | `core/capture-overlay.test.tsx` |
 
 ### 0.2 Rust 原生内核与 7 项扩展模块 Tauri Command 全景
 

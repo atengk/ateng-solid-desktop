@@ -10,6 +10,7 @@ import type {
   ProfileRegistryData,
   ShellSnapshot,
 } from '@/bridge';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
 import { CoreClipboardView } from '@/core/views/CoreClipboardView';
@@ -58,7 +59,7 @@ function makeSnapshot(overrides: Partial<ShellSnapshot> = {}): ShellSnapshot {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -81,7 +82,7 @@ function resetShellStore(): void {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,

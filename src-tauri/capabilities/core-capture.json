@@ -1,12 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "core-capture",
-  "description": "全局截屏选区标注覆盖窗最小权限（仅窗口显隐、关闭与事件通信）",
+  "description": "全局截屏选区标注覆盖窗最小必要权限（窗口显隐关闭聚焦与原生另存 PNG 对话框）",
   "windows": ["capture-overlay"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",
     "core:window:allow-close",
-    "core:window:allow-set-focus"
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "dialog:default",
+    "dialog:allow-save"
   ]
 }

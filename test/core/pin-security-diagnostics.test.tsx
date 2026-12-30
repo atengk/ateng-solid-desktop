@@ -13,6 +13,7 @@ import type {
   ProfileRegistryData,
   ShellSnapshot,
 } from '@/bridge';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
 import { CoreHomeView } from '@/core/views/CoreHomeView';
@@ -109,7 +110,7 @@ function makeSnapshot(overrides: Partial<ShellSnapshot> = {}): ShellSnapshot {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -131,7 +132,7 @@ function resetShellStore(): void {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -466,12 +467,12 @@ describe('工单 #424：设置中心、个人账号与在线终端自管、6 位
       if (cmd === 'shell_get_snapshot') return snapshot;
       if (cmd === 'profile_list') return BASE_REGISTRY;
       if (cmd === 'plugin:dialog|save') {
-        return '/tmp/solid-desktop-diag-20261230-151500.zip';
+        return '/tmp/desktop-diag-20261230-151500.zip';
       }
       if (cmd === 'diagnostics_export_zip') {
         diagSpy(args);
         return {
-          filePath: '/tmp/solid-desktop-diag-20261230-151500.zip',
+          filePath: '/tmp/desktop-diag-20261230-151500.zip',
           includedLogFiles: 2,
           archiveBytes: 4096,
         };
@@ -508,7 +509,7 @@ describe('工单 #424：设置中心、个人账号与在线终端自管、6 位
     fireEvent.click(screen.getByRole('button', { name: '一键导出脱敏诊断包' }));
     await waitFor(() => {
       expect(diagSpy).toHaveBeenCalledWith({
-        filePath: '/tmp/solid-desktop-diag-20261230-151500.zip',
+        filePath: '/tmp/desktop-diag-20261230-151500.zip',
       });
       expect(screen.getByTestId('diagnostics-export-result')).toHaveTextContent('日志 2 份');
     });

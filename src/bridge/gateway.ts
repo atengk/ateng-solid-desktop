@@ -531,7 +531,7 @@ export async function clipboardWriteSensitive(text: string): Promise<void> {
 export async function saveRecoveryCodesTxt(codes: readonly string[]): Promise<boolean> {
   if (!isTauriRuntime()) {
     const body = [
-      'Ateng Solid Desktop — MFA 一次性紧急恢复码',
+      `${BRAND_CONFIG.appTitle} — MFA 一次性紧急恢复码`,
       '请妥善离线保管，每组恢复码仅可使用一次。',
       '========================================',
       ...codes.map((code, idx) => `${String(idx + 1).padStart(2, '0')}. ${code}`),
@@ -541,7 +541,7 @@ export async function saveRecoveryCodesTxt(codes: readonly string[]): Promise<bo
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'solid-desktop-mfa-recovery-codes.txt';
+    link.download = `${BRAND_CONFIG.storagePrefix}-mfa-recovery-codes.txt`;
     link.click();
     URL.revokeObjectURL(url);
     return true;
@@ -549,7 +549,7 @@ export async function saveRecoveryCodesTxt(codes: readonly string[]): Promise<bo
 
   const targetPath = await saveDialog({
     title: '保存 MFA 紧急恢复码',
-    defaultPath: 'solid-desktop-mfa-recovery-codes.txt',
+    defaultPath: `${BRAND_CONFIG.storagePrefix}-mfa-recovery-codes.txt`,
     filters: [{ name: '纯文本文件', extensions: ['txt'] }],
   });
   if (!targetPath) {

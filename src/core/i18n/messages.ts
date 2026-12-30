@@ -6,11 +6,13 @@
  * @since 2026-12-30
  */
 
+import { BRAND_CONFIG } from '@/core/config/brand';
+
 export type LocaleMode = 'system' | 'zh-CN' | 'en-US';
 export type EffectiveLocale = 'zh-CN' | 'en-US';
 
 export const ZH_CN_MESSAGES = {
-  'app.name': 'Ateng Solid Desktop',
+  'app.name': BRAND_CONFIG.appTitle,
   'app.tagline': '企业员工跨平台桌面效率工作台',
   'nav.home': '聚焦',
   'nav.clipboard': '剪贴板',
@@ -117,7 +119,7 @@ export const ZH_CN_MESSAGES = {
 export type MessageKey = keyof typeof ZH_CN_MESSAGES;
 
 export const EN_US_MESSAGES: Record<MessageKey, string> = {
-  'app.name': 'Ateng Solid Desktop',
+  'app.name': BRAND_CONFIG.appTitle,
   'app.tagline': 'Enterprise Employee Desktop Efficiency Companion',
   'nav.home': 'Focus',
   'nav.clipboard': 'Clipboard',

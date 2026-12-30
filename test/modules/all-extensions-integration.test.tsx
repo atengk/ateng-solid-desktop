@@ -13,6 +13,7 @@ import type {
   ProfileRegistryData,
   ShellSnapshot,
 } from '@/bridge';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { dispatchBizUrl, resolveBizUrlTarget } from '@/core/routing/biz-url';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
@@ -83,7 +84,7 @@ function makeShellSnapshot(user: AdminProfileVO): ShellSnapshot {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -109,7 +110,7 @@ function resetAllStores(
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,

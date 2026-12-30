@@ -8,6 +8,7 @@ import {
   type DesktopExtensionSlice,
 } from '@/app/extension-wiring';
 import type { CaptureSessionMeta, ShellSnapshot } from '@/bridge';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { CaptureOverlayView } from '@/core/views/CaptureOverlayView';
 import { useShellStore } from '@/core/state/shell-store';
 
@@ -48,7 +49,7 @@ const BASE_SNAPSHOT: ShellSnapshot = {
   platform: 'windows',
   arch: 'x86_64',
   appVersion: '0.1.0',
-  urlScheme: 'solid-desktop',
+  urlScheme: BRAND_CONFIG.urlScheme,
   deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
   keyringMode: 'os_native',
   activeProfileId: null,
@@ -68,7 +69,7 @@ function resetShellStore(): void {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,

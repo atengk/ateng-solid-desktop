@@ -626,7 +626,7 @@ export function SpotlightView({ spotlightProviders }: SpotlightViewProps) {
       {/* 底部快捷键提示条 */}
       <footer className="flex items-center justify-between border-t border-border bg-subtle/60 px-4 py-1.5 text-[11px] text-ink-muted">
         <span>↑↓ 选择 · Enter 执行 · Esc 隐藏</span>
-        <span>Ateng Solid Spotlight</span>
+        <span>{BRAND_CONFIG.shortName} Spotlight</span>
       </footer>
     </div>
   );

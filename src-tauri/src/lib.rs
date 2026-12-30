@@ -132,7 +132,8 @@ pub fn run() {
             });
 
             log::info!(
-                "Ateng Solid Desktop 原生壳初始化完成 (v{app_version}, keyring={:?})",
+                "{} 原生壳初始化完成 (v{app_version}, keyring={:?})",
+                crate::core::brand::APP_DISPLAY_NAME,
                 credentials.mode()
             );
 
@@ -321,5 +322,10 @@ pub fn run() {
             // === EXT:TASK_CENTER:END ===
         ])
         .run(tauri::generate_context!())
-        .expect("启动 Ateng Solid Desktop 原生壳失败");
+        .unwrap_or_else(|err| {
+            panic!(
+                "启动 {} 原生壳失败: {err}",
+                crate::core::brand::APP_DISPLAY_NAME
+            )
+        });
 }

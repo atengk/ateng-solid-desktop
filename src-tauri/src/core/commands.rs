@@ -20,9 +20,9 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_store::StoreExt;
 
 use super::brand::{
-    CAPTURE_OVERLAY_LABEL, EVENT_CLIPBOARD_CHANGED, EVENT_DRAWER_OPEN, EVENT_NAVIGATE,
-    EVENT_SESSION_EXPIRED, EVENT_STATE_CHANGED, MAIN_WINDOW_LABEL, PREFERENCES_STORE_FILE,
-    SPOTLIGHT_WINDOW_LABEL, TRAY_POPOVER_WINDOW_LABEL,
+    APP_DISPLAY_NAME, APP_SHORT_NAME, CAPTURE_OVERLAY_LABEL, EVENT_CLIPBOARD_CHANGED,
+    EVENT_DRAWER_OPEN, EVENT_NAVIGATE, EVENT_SESSION_EXPIRED, EVENT_STATE_CHANGED,
+    MAIN_WINDOW_LABEL, PREFERENCES_STORE_FILE, SPOTLIGHT_WINDOW_LABEL, TRAY_POPOVER_WINDOW_LABEL,
 };
 use super::capture::{
     save_captured_png, CaptureError, CaptureSessionMeta, CaptureSessionState, XcapCaptureBackend,
@@ -1227,7 +1227,7 @@ pub async fn capture_start(
     let route = format!("index.html#/capture-overlay?id={}", meta.capture_id);
     let overlay =
         WebviewWindowBuilder::new(&app, CAPTURE_OVERLAY_LABEL, WebviewUrl::App(route.into()))
-            .title("Ateng Solid Capture")
+            .title(format!("{APP_SHORT_NAME} Capture"))
             .position(f64::from(meta.monitor.x), f64::from(meta.monitor.y))
             .inner_size(
                 f64::from(meta.monitor.logical_width),
@@ -1457,7 +1457,7 @@ pub fn auth_save_recovery_codes_txt(file_path: String, codes: Vec<String>) -> Re
         return Err("恢复码列表为空，无法保存".to_string());
     }
 
-    let mut content = String::from("Ateng Solid Desktop — MFA 一次性紧急恢复码\n");
+    let mut content = format!("{APP_DISPLAY_NAME} — MFA 一次性紧急恢复码\n");
     content.push_str("请妥善离线保管，每组恢复码仅可使用一次。\n");
     content.push_str("========================================\n");
     for (idx, code) in codes.iter().enumerate() {

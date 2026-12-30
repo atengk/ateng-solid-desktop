@@ -41,7 +41,7 @@ const CLI_ARGS = new Set(process.argv.slice(2));
 const STATIC_ONLY = CLI_ARGS.has('--static-only');
 const REQUIRE_TSC = CLI_ARGS.has('--require-tsc');
 
-const EXTENSION_SPECS = [
+const KNOWN_EXTENSION_SPECS = [
   { fenceId: 'DESKTOP', kebab: 'desktop', snake: 'desktop' },
   { fenceId: 'WORKSPACE', kebab: 'workspace', snake: 'workspace' },
   { fenceId: 'NOTICE', kebab: 'notice', snake: 'notice' },
@@ -50,6 +50,15 @@ const EXTENSION_SPECS = [
   { fenceId: 'DOCUMENT', kebab: 'document', snake: 'document' },
   { fenceId: 'TASK_CENTER', kebab: 'task-center', snake: 'task_center' },
 ];
+
+/**
+ * 动态推导当前仓库实际留存的扩展切片清单：
+ * - 上游全量仓全部 7 项目录均存在，校验覆盖面与静态全量模式 100% 等价；
+ * - 下游白标脱壳物理裁剪部分或全部扩展后，自动按实际留存集合收敛，保障 `.githooks` 与 CI 常绿。
+ */
+const EXTENSION_SPECS = KNOWN_EXTENSION_SPECS.filter((ext) =>
+  existsSync(join(ROOT_DIR, 'src/modules', `ext-${ext.kebab}`)),
+);
 
 const FENCE_TARGETS = [
   { relPath: 'src/app/extension-wiring.ts', commentPrefix: '//' },
@@ -71,18 +80,39 @@ const BANNED_PACKAGES = [
   'tauri-plugin-wdio-webdriver',
 ];
 
-const REAL_PRUNE_PROFILES = [
-  { name: 'pure-kernel (0 扩展纯内核态)', keep: [] },
-  { name: 'only-file (仅留 ext-file)', keep: ['FILE'] },
-  { name: 'only-task-center (仅留 ext-task-center)', keep: ['TASK_CENTER'] },
-  { name: 'only-workspace (仅留 ext-workspace)', keep: ['WORKSPACE'] },
-];
+function buildAdaptivePruneProfiles(activeSpecs) {
+  if (activeSpecs.length === 0) {
+    return [];
+  }
+  const profiles = [{ name: 'pure-kernel (0 扩展纯内核态)', keep: [] }];
+  const preferredSingles = [
+    { fenceId: 'FILE', name: 'only-file (仅留 ext-file)' },
+    { fenceId: 'TASK_CENTER', name: 'only-task-center (仅留 ext-task-center)' },
+    { fenceId: 'WORKSPACE', name: 'only-workspace (仅留 ext-workspace)' },
+  ];
+  const activeIds = new Set(activeSpecs.map((ext) => ext.fenceId));
+  for (const item of preferredSingles) {
+    if (activeIds.has(item.fenceId)) {
+      profiles.push({ name: item.name, keep: [item.fenceId] });
+    }
+  }
+  if (profiles.length === 1 && activeSpecs.length > 1) {
+    const first = activeSpecs[0];
+    profiles.push({ name: `only-${first.kebab} (仅留 ext-${first.kebab})`, keep: [first.fenceId] });
+  }
+  return profiles;
+}
+
+const REAL_PRUNE_PROFILES = buildAdaptivePruneProfiles(EXTENSION_SPECS);
 
 const errors = [];
 
 // ==================== 阶段 1：全量静态边界校验 ====================
 
 function checkExtensionFences() {
+  if (EXTENSION_SPECS.length === 0) {
+    return;
+  }
   for (const target of FENCE_TARGETS) {
     const absPath = join(ROOT_DIR, target.relPath);
     if (!existsSync(absPath)) {
@@ -328,6 +358,9 @@ function stripFenceBlocks(content, commentPrefix, prunedFenceIds) {
 }
 
 function runRealPruneMatrix() {
+  if (REAL_PRUNE_PROFILES.length === 0) {
+    return;
+  }
   const tscBin = join(ROOT_DIR, 'node_modules/typescript/bin/tsc');
   if (!existsSync(tscBin)) {
     const msg = '未检测到本地 node_modules/typescript/bin/tsc，无法执行临时副本实剪 tsc 验真';
@@ -339,7 +372,7 @@ function runRealPruneMatrix() {
     return;
   }
 
-  const sandboxRoot = mkdtempSync(join(tmpdir(), 'solid-desktop-ext-prune-'));
+  const sandboxRoot = mkdtempSync(join(tmpdir(), 'desktop-ext-prune-'));
   try {
     for (const profile of REAL_PRUNE_PROFILES) {
       const keepSet = new Set(profile.keep);
@@ -448,9 +481,12 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-const modeLabel = STATIC_ONLY
-  ? '静态边界模式'
-  : `双态实剪模式（已验证 ${REAL_PRUNE_PROFILES.length} 组物理剥离副本 tsc --noEmit 零错误）`;
+const modeLabel =
+  EXTENSION_SPECS.length === 0
+    ? '纯内核零扩展静态模式'
+    : STATIC_ONLY
+      ? '静态边界模式'
+      : `双态实剪模式（已验证 ${REAL_PRUNE_PROFILES.length} 组物理剥离副本 tsc --noEmit 零错误）`;
 console.log(
-  `[check-ext-prune] 校验通过（${modeLabel}）：${EXTENSION_SPECS.length} 组扩展围栏平衡、7 份扩展 Capability 完备、零禁用依赖、零横向耦合、版本与四域标识一致。`,
+  `[check-ext-prune] 校验通过（${modeLabel}）：${EXTENSION_SPECS.length} 组扩展围栏平衡、${EXTENSION_SPECS.length} 份扩展 Capability 完备、零禁用依赖、零横向耦合、版本与四域标识一致。`,
 );

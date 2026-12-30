@@ -21,6 +21,7 @@ import {
 } from 'react';
 import { useSearchParams } from 'react-router';
 import type { ExtensionCaptureActionSlot } from '@/app/extension-wiring';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import {
   SOLID_EVENTS,
   cancelScreenCapture,
@@ -199,8 +200,8 @@ export function CaptureOverlayView({ captureActions }: CaptureOverlayViewProps) 
       }
       ctx.restore();
 
-      // Cobalt 选区高亮边框与四角控制点
-      ctx.strokeStyle = '#3b82f6';
+      // 品牌主色选区高亮边框与四角控制点
+      ctx.strokeStyle = BRAND_CONFIG.primaryColorDark;
       ctx.lineWidth = 1.5;
       ctx.strokeRect(selection.x + 0.5, selection.y + 0.5, selection.width, selection.height);
       const handles = [

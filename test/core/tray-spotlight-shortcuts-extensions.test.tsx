@@ -17,6 +17,7 @@ import {
   type ShortcutBindingVO,
   type WebBookmark,
 } from '@/bridge';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
 import { CaptureOverlayView } from '@/core/views/CaptureOverlayView';
@@ -80,7 +81,7 @@ function makeSnapshot(overrides: Partial<ShellSnapshot> = {}): ShellSnapshot {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -103,7 +104,7 @@ function resetShellStore(): void {
     platform: 'windows',
     arch: 'x86_64',
     appVersion: '0.1.0',
-    urlScheme: 'solid-desktop',
+    urlScheme: BRAND_CONFIG.urlScheme,
     deviceId: 'dt-win-0123456789abcdef0123456789abcdef',
     keyringMode: 'os_native',
     keyringDegradedReason: null,
@@ -551,15 +552,17 @@ describe('工单 #427：托盘弹层、Spotlight、全局热键改绑、今日�
     expect(() =>
       buildSafeWebAdminBookmarkUrl('https://admin.example.com', '/profile?satoken-admin=leak'),
     ).toThrow();
-    expect(parseDeepLinkUri('solid-desktop://open?view=clipboard')).toEqual({
+    expect(parseDeepLinkUri(`${BRAND_CONFIG.urlScheme}://open?view=clipboard`)).toEqual({
       kind: 'navigate',
       route: '/main/clipboard',
     });
-    expect(parseDeepLinkUri('solid-desktop://open?view=settings&tab=shortcuts')).toEqual({
+    expect(
+      parseDeepLinkUri(`${BRAND_CONFIG.urlScheme}://open?view=settings&tab=shortcuts`),
+    ).toEqual({
       kind: 'navigate',
       route: '/main/settings?tab=shortcuts',
     });
-    expect(parseDeepLinkUri('solid-desktop://auth/callback')).toEqual({
+    expect(parseDeepLinkUri(`${BRAND_CONFIG.urlScheme}://auth/callback`)).toEqual({
       kind: 'auth_reserved',
       path: '/callback',
     });

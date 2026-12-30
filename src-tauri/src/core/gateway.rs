@@ -21,6 +21,8 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use super::brand::APP_USER_AGENT_PRODUCT;
+
 use reqwest::header::{
     HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, CACHE_CONTROL,
     CONTENT_DISPOSITION, CONTENT_TYPE, ETAG,
@@ -337,22 +339,23 @@ pub struct GatewayRuntime {
 impl GatewayRuntime {
     /// 构建启用 `rustls-tls-native-roots` 与 `system-proxy` 的单例 HTTP 网关
     pub fn new(credentials: Arc<CredentialVault>) -> Self {
+        let user_agent = format!("{APP_USER_AGENT_PRODUCT}/{}", env!("CARGO_PKG_VERSION"));
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
-            .user_agent("AtengSolidDesktop/0.1.0")
+            .user_agent(user_agent.clone())
             .build()
             .unwrap_or_else(|_| Client::new());
 
         let stream_client = Client::builder()
             .connect_timeout(Duration::from_secs(15))
-            .user_agent("AtengSolidDesktop/0.1.0")
+            .user_agent(user_agent.clone())
             .build()
             .unwrap_or_else(|_| Client::new());
 
         let presigned_client = Client::builder()
             .connect_timeout(Duration::from_secs(15))
-            .user_agent("AtengSolidDesktop/0.1.0")
+            .user_agent(user_agent)
             .build()
             .unwrap_or_else(|_| Client::new());
 

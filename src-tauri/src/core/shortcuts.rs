@@ -677,26 +677,31 @@ mod tests {
 
     #[test]
     fn deep_link_parser_allows_whitelisted_views_and_reserves_auth() {
+        let lower_scheme = URL_SCHEME.to_ascii_lowercase();
+        let upper_scheme = URL_SCHEME.to_ascii_uppercase();
         assert_eq!(
-            parse_deep_link_route("solid-desktop://open?view=clipboard").expect("clipboard"),
+            parse_deep_link_route(&format!("{lower_scheme}://open?view=clipboard"))
+                .expect("clipboard"),
             DeepLinkTarget::NavigateMain {
                 route: "/main/clipboard".to_string()
             }
         );
         assert_eq!(
-            parse_deep_link_route("SOLID-DESKTOP://open?view=settings&tab=shortcuts")
-                .expect("settings"),
+            parse_deep_link_route(&format!(
+                "{upper_scheme}://open?view=settings&tab=shortcuts"
+            ))
+            .expect("settings"),
             DeepLinkTarget::NavigateMain {
                 route: "/main/settings?tab=shortcuts".to_string()
             }
         );
         assert_eq!(
-            parse_deep_link_route("solid-desktop://auth/callback").expect("auth slot"),
+            parse_deep_link_route(&format!("{lower_scheme}://auth/callback")).expect("auth slot"),
             DeepLinkTarget::AuthReserved {
                 path: "/callback".to_string()
             }
         );
         assert!(parse_deep_link_route("https://evil.example/open?view=home").is_err());
-        assert!(parse_deep_link_route("solid-desktop://open?view=evil").is_err());
+        assert!(parse_deep_link_route(&format!("{lower_scheme}://open?view=evil")).is_err());
     }
 }

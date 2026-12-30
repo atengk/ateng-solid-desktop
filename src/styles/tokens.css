@@ -20,6 +20,7 @@
   --solid-desktop-font-mono:
     'JetBrains Mono', 'Cascadia Mono', 'SF Mono', ui-monospace, SFMono-Regular, monospace;
 
+  /* === BRAND_PRIMARY_TOKENS_START === */
   /* 原始双态色板常量（保留给 light-dark() 与脱壳换色单点覆写） */
   --solid-desktop-primary-light: #1d4ed8;
   --solid-desktop-primary-dark: #3b82f6;
@@ -27,6 +28,7 @@
   --solid-desktop-primary-hover-dark: #2563eb;
   --solid-desktop-primary-soft-light: #eff6ff;
   --solid-desktop-primary-soft-dark: rgba(59, 130, 246, 0.16);
+  /* === BRAND_PRIMARY_TOKENS_END === */
 
   /* Light 默认基线 */
   --solid-desktop-canvas: #f6f7f9;
@@ -46,6 +48,16 @@
   --solid-desktop-primary-hover: var(--solid-desktop-primary-hover-light);
   --solid-desktop-primary-soft: var(--solid-desktop-primary-soft-light);
   --solid-desktop-primary-ink: #ffffff;
+
+  /* 语义别名映射：对齐 index.css @theme inline 及全站视图引用的 --solid-desktop-{brand*,bg-*} */
+  --solid-desktop-brand: var(--solid-desktop-primary);
+  --solid-desktop-brand-hover: var(--solid-desktop-primary-hover);
+  --solid-desktop-brand-soft: var(--solid-desktop-primary-soft);
+  --solid-desktop-brand-ink: var(--solid-desktop-primary-ink);
+  --solid-desktop-bg-canvas: var(--solid-desktop-canvas);
+  --solid-desktop-bg-surface: var(--solid-desktop-surface);
+  --solid-desktop-bg-rail: var(--solid-desktop-rail);
+  --solid-desktop-bg-subtle: var(--solid-desktop-subtle);
 
   --solid-desktop-border: rgba(15, 23, 42, 0.1);
   --solid-desktop-border-light: rgba(15, 23, 42, 0.06);

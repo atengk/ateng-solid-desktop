@@ -228,14 +228,14 @@ mod tests {
             "DEBUG Authorization: Bearer SECRET_BEARER_JWT_888",
             "DEBUG Cookie: SESSION=SECRET_COOKIE_777; theme=dark",
             r#"WARN body={"password":"SECRET_PASS_666","oldPassword":"OLD_PASS_555","newPassword":"NEW_PASS_444","extractCode":"EXT_CODE_333","mfaSecret":"JBSWY3DPEHPK3PXP","signature":"HMAC_SIG_222"}"#,
-            "DEBUG otpauth://totp/AtengSolid:alice?secret=OTPAUTH_SECRET_111&issuer=AtengSolid",
+            "DEBUG otpauth://totp/ExampleIssuer:alice?secret=OTPAUTH_SECRET_111&issuer=ExampleIssuer",
             "DEBUG x-signature=SIG_HEADER_000 deviceSecret=DEV_SECRET_XYZ",
             "DEBUG pinHash=v1$100000$00112233445566778899aabbccddeeff$deadbeefcafe0123456789abcdef0123",
         ]
         .join("\n");
-        fs::write(log_dir.join("ateng-solid-desktop.log"), sensitive_log).expect("write log");
+        fs::write(log_dir.join("desktop-runtime.log"), sensitive_log).expect("write log");
 
-        let out_zip = dir.path().join("solid-desktop-diag-20261230-150000.zip");
+        let out_zip = dir.path().join("desktop-diag-20261230-150000.zip");
         let summary = DiagnosticsSummary {
             app_version: "0.1.0".into(),
             platform: "linux".into(),

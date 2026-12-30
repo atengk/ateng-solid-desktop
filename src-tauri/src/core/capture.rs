@@ -18,6 +18,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::brand::APP_DISPLAY_NAME;
 use super::clipboard_history::encode_rgba_to_png;
 
 /// 标准 PNG 文件头 8 字节魔数
@@ -51,7 +52,9 @@ impl CaptureError {
         Self {
             kind: CaptureErrorKind::PermissionDenied,
             code: "MACOS_SCREEN_RECORDING_DENIED".to_string(),
-            message: "尚未授予 macOS「屏幕录制与系统录音」权限，请前往系统设置勾选 Ateng Solid Desktop 后重试。".to_string(),
+            message: format!(
+                "尚未授予 macOS「屏幕录制与系统录音」权限，请前往系统设置勾选 {APP_DISPLAY_NAME} 后重试。"
+            ),
             can_open_system_settings: true,
         }
     }

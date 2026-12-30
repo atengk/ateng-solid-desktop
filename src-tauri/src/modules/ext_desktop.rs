@@ -18,6 +18,7 @@
 //! @author Ateng
 //! @since 2026-12-30
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -551,12 +552,34 @@ pub fn detect_current_bundle_kind() -> String {
     "unknown".to_string()
 }
 
-/// 读取当前嵌入的有效 Ed25519 公钥（按编译期常量优先，开发测试可经环境配置覆盖）
-pub fn resolve_effective_updater_pubkey() -> Option<String> {
-    COMPILE_TIME_UPDATER_PUBKEY
+/// 从 Tauri 已加载插件配置（`tauri.conf.json` `plugins.updater.pubkey`）提取非空公钥
+pub fn extract_updater_pubkey_from_plugins_config(
+    plugins_config: &HashMap<String, Value>,
+) -> Option<String> {
+    plugins_config
+        .get("updater")
+        .and_then(|updater| updater.get("pubkey"))
+        .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToString::to_string)
+}
+
+/// 按“配置优先 + 编译期环境变量兜底”规则解析有效 Ed25519 公钥
+pub fn resolve_updater_pubkey_with_fallback(
+    configured_pubkey: Option<&str>,
+    compile_time_pubkey: Option<&str>,
+) -> Option<String> {
+    configured_pubkey
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| compile_time_pubkey.map(str::trim).filter(|s| !s.is_empty()))
+        .map(ToString::to_string)
+}
+
+/// 读取当前嵌入的有效 Ed25519 公钥（兜底读编译期常量；运行期优先叠加 `tauri.conf.json` 配置）
+pub fn resolve_effective_updater_pubkey() -> Option<String> {
+    resolve_updater_pubkey_with_fallback(None, COMPILE_TIME_UPDATER_PUBKEY)
 }
 
 /// 按当前激活连接配置与通道动态构造 Tauri v2 Updater 动态清单端点 URL
@@ -621,13 +644,26 @@ pub struct ExtDesktopRuntime {
 
 impl ExtDesktopRuntime {
     pub fn new(channel: UpdateChannel, pending_wipe_acks: Vec<PendingWipeAckRecord>) -> Self {
+        Self::new_with_configured_pubkey(channel, pending_wipe_acks, None)
+    }
+
+    pub fn new_with_configured_pubkey(
+        channel: UpdateChannel,
+        pending_wipe_acks: Vec<PendingWipeAckRecord>,
+        configured_pubkey: Option<String>,
+    ) -> Self {
+        let normalized_pubkey = configured_pubkey
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
         Self {
             inner: Mutex::new(ExtDesktopInner {
                 channel,
                 update_policy: None,
                 last_security_notice: None,
                 pending_wipe_acks,
-                pubkey_override: None,
+                pubkey_override: normalized_pubkey,
                 bundle_kind_override: None,
             }),
         }
@@ -1306,7 +1342,12 @@ fn persist_pending_wipe_acks(app: &AppHandle, records: &[PendingWipeAckRecord]) 
 /// 在 `lib.rs` `.setup()` 围栏内初始化 `ext-desktop` 运行时、注册 `401` 单飞钩子并启动后台调度
 pub fn setup_ext_desktop(app: &AppHandle) {
     let (channel, pending_acks) = load_persisted_ext_desktop(app);
-    let runtime = Arc::new(ExtDesktopRuntime::new(channel, pending_acks));
+    let configured_pubkey = extract_updater_pubkey_from_plugins_config(&app.config().plugins.0);
+    let runtime = Arc::new(ExtDesktopRuntime::new_with_configured_pubkey(
+        channel,
+        pending_acks,
+        configured_pubkey,
+    ));
     app.manage(Arc::clone(&runtime));
 
     // 1. 注册底盘 401 单飞钩子：收到 401 时凭三维设备防伪凭据匿名核验 wipe-check -> 129010
@@ -1405,7 +1446,7 @@ fn current_device_hostname() -> String {
     let host = tauri_plugin_os::hostname();
     let trimmed = host.trim();
     if trimmed.is_empty() {
-        format!("Ateng-{}", current_backend_os_type())
+        format!("Desktop-{}", current_backend_os_type())
     } else {
         trimmed.chars().take(128).collect()
     }
@@ -2269,5 +2310,32 @@ mod tests {
         assert_eq!(policy.update_type, UpdatePolicyType::Force);
         assert!(policy.force_update);
         assert_eq!(policy.latest_version.as_deref(), Some("0.3.0"));
+    }
+
+    #[test]
+    fn updater_pubkey_prefers_tauri_config_and_falls_back_to_compile_time_env() {
+        let mut plugins = HashMap::new();
+        plugins.insert(
+            "updater".into(),
+            json!({ "pubkey": "  config-pubkey-base64  " }),
+        );
+        let extracted = extract_updater_pubkey_from_plugins_config(&plugins);
+        assert_eq!(extracted.as_deref(), Some("config-pubkey-base64"));
+        assert_eq!(
+            resolve_updater_pubkey_with_fallback(extracted.as_deref(), Some("env-pubkey-base64"))
+                .as_deref(),
+            Some("config-pubkey-base64")
+        );
+
+        let mut empty_plugins = HashMap::new();
+        empty_plugins.insert("updater".into(), json!({ "pubkey": "   " }));
+        let empty = extract_updater_pubkey_from_plugins_config(&empty_plugins);
+        assert_eq!(empty, None);
+        assert_eq!(
+            resolve_updater_pubkey_with_fallback(empty.as_deref(), Some("env-pubkey-base64"))
+                .as_deref(),
+            Some("env-pubkey-base64")
+        );
+        assert_eq!(resolve_updater_pubkey_with_fallback(None, Some("  ")), None);
     }
 }

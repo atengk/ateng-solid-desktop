@@ -7,6 +7,7 @@ import {
   toggleAutostartEnabled,
   type CloseBehavior,
 } from '@/bridge';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { translate, type LocaleMode } from '@/core/i18n';
 import { useShellStore } from '@/core/state/shell-store';
 import type { ThemeMode } from '@/core/theme/theme';
@@ -157,7 +158,7 @@ export function GeneralSettingsPanel() {
             <div>
               <div className="font-medium text-ink">开机自动启动</div>
               <div className="mt-0.5 text-[11px] text-ink-muted">
-                登录操作系统后自动启动 Ateng Solid Desktop
+                登录操作系统后自动启动 {BRAND_CONFIG.appTitle}
                 {runtimeMode === 'browser' ? '（仅在 Tauri 桌面应用中可用）' : ''}
               </div>
             </div>

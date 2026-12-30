@@ -18,7 +18,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_positioner::{Position, WindowExt as _};
 
 use super::brand::{
-    EVENT_NAVIGATE, MAIN_WINDOW_LABEL, SPOTLIGHT_WINDOW_LABEL, TRAY_ICON_ID,
+    APP_DISPLAY_NAME, EVENT_NAVIGATE, MAIN_WINDOW_LABEL, SPOTLIGHT_WINDOW_LABEL, TRAY_ICON_ID,
     TRAY_POPOVER_WINDOW_LABEL,
 };
 use super::commands::{capture_start, focus_main_window};
@@ -83,12 +83,12 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), String> {
         .text(MENU_ID_OPEN_MAIN, "打开主窗口")
         .text(MENU_ID_SETTINGS, "系统设置")
         .separator()
-        .text(MENU_ID_QUIT, "退出 Ateng Solid Desktop")
+        .text(MENU_ID_QUIT, format!("退出 {APP_DISPLAY_NAME}"))
         .build()
         .map_err(|err| format!("构建托盘原生菜单失败: {err}"))?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ICON_ID)
-        .tooltip("Ateng Solid Desktop")
+        .tooltip(APP_DISPLAY_NAME)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app_handle, event| match event.id().as_ref() {

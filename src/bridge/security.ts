@@ -218,7 +218,7 @@ function buildDiagnosticsFilename(): string {
     pad(now.getMinutes()),
     pad(now.getSeconds()),
   ].join('');
-  return `solid-desktop-diag-${stamp}.zip`;
+  return `${BRAND_CONFIG.storagePrefix}-diag-${stamp}.zip`;
 }
 
 /** 一键弹出系统原生保存窗口并导出脱敏诊断排障包（`.zip`） */

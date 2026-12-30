@@ -8,7 +8,7 @@
       /* 首帧防闪白/错色同步脚本：在渲染前对齐 color-scheme 元标签与 data-theme */
       (function () {
         try {
-          var saved = localStorage.getItem('solid-desktop:theme');
+          var saved = localStorage.getItem('__SOLID_DESKTOP_THEME_STORAGE_KEY__');
           var meta = document.querySelector('meta[name="color-scheme"]');
           if (saved === 'light' || saved === 'dark') {
             if (meta) meta.setAttribute('content', saved);
@@ -24,12 +24,8 @@
         }
       })();
     </script>
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Cpath d='M11 5H24L21 10H8L11 5Z' fill='%231D4ED8'/%3E%3Cpath d='M9 13.5H26L23 18.5H6L9 13.5Z' fill='%231D4ED8' fill-opacity='0.8'/%3E%3Cpath d='M7 22H28L25 27H4L7 22Z' fill='%231D4ED8' fill-opacity='0.62'/%3E%3C/svg%3E"
-    />
-    <title>Ateng Solid Desktop</title>
+    <link rel="icon" type="image/svg+xml" href="__SOLID_DESKTOP_FAVICON_HREF__" />
+    <title>__SOLID_DESKTOP_APP_TITLE__</title>
   </head>
   <body>
     <div id="root"></div>
