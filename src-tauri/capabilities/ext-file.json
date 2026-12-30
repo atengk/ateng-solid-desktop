@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ext-file",
+  "description": "ext-file 500 MB 断点快传、截屏一键出链与受控外链扩展最小必要权限",
+  "windows": ["main", "capture-overlay"],
+  "permissions": [
+    "dialog:allow-open",
+    "opener:allow-open-path",
+    "opener:allow-reveal-item-in-dir",
+    "clipboard-manager:allow-write-text"
+  ]
+}

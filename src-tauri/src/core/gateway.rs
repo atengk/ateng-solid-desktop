@@ -754,11 +754,52 @@ impl GatewayRuntime {
         bytes: Vec<u8>,
         content_type: Option<&str>,
     ) -> Result<PresignedPutResult, DesktopApiError> {
+        self.put_presigned_bytes_with_headers(presigned_url, bytes, content_type, None)
+            .await
+    }
+
+    /// 对象存储预签名直传 `PUT`（支持附加服务端签名要求的白名单额外头，强制过滤任何认证令牌与 Cookie 头）
+    pub async fn put_presigned_bytes_with_headers(
+        &self,
+        presigned_url: &str,
+        bytes: Vec<u8>,
+        content_type: Option<&str>,
+        extra_headers: Option<&std::collections::HashMap<String, String>>,
+    ) -> Result<PresignedPutResult, DesktopApiError> {
         let parsed = validate_presigned_url(presigned_url)?;
         let mut builder = self.presigned_client.put(parsed).body(bytes);
-        if let Some(ct) = content_type.map(str::trim).filter(|s| !s.is_empty()) {
-            if let Ok(val) = HeaderValue::from_str(ct) {
-                builder = builder.header(CONTENT_TYPE, val);
+        let mut has_explicit_ct = false;
+        if let Some(headers_map) = extra_headers {
+            for (k, v) in headers_map {
+                let lower = k.trim().to_ascii_lowercase();
+                // 硬性防泄露守卫：绝不向对象存储域透传任何站内会话令牌、Authorization 或 Cookie
+                if lower.is_empty()
+                    || lower == "satoken-admin"
+                    || lower == "satoken-app"
+                    || lower == "authorization"
+                    || lower == "cookie"
+                    || lower == "x-tenant-id"
+                    || lower == "content-length"
+                    || lower == "host"
+                {
+                    continue;
+                }
+                if lower == "content-type" {
+                    has_explicit_ct = true;
+                }
+                if let (Ok(name), Ok(val)) = (
+                    HeaderName::from_bytes(k.trim().as_bytes()),
+                    HeaderValue::from_str(v.trim()),
+                ) {
+                    builder = builder.header(name, val);
+                }
+            }
+        }
+        if !has_explicit_ct {
+            if let Some(ct) = content_type.map(str::trim).filter(|s| !s.is_empty()) {
+                if let Ok(val) = HeaderValue::from_str(ct) {
+                    builder = builder.header(CONTENT_TYPE, val);
+                }
             }
         }
 

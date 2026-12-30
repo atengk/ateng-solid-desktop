@@ -12,10 +12,12 @@ import { EXT_NOTICE_SLICE } from '@/modules/ext-notice';
 import { EXT_WORKFLOW_SLICE } from '@/modules/ext-workflow';
 // === EXT:WORKFLOW:END ===
 // === EXT:FILE:START ===
+import { EXT_FILE_SLICE } from '@/modules/ext-file';
 // === EXT:FILE:END ===
 // === EXT:DOCUMENT:START ===
 // === EXT:DOCUMENT:END ===
 // === EXT:TASK_CENTER:START ===
+import { EXT_TASK_CENTER_SLICE } from '@/modules/ext-task-center';
 // === EXT:TASK_CENTER:END ===
 
 /**
@@ -230,10 +232,12 @@ export const REGISTERED_EXTENSION_SLICES: readonly DesktopExtensionSlice[] = [
   EXT_WORKFLOW_SLICE,
   // === EXT:WORKFLOW:END ===
   // === EXT:FILE:START ===
+  EXT_FILE_SLICE,
   // === EXT:FILE:END ===
   // === EXT:DOCUMENT:START ===
   // === EXT:DOCUMENT:END ===
   // === EXT:TASK_CENTER:START ===
+  EXT_TASK_CENTER_SLICE,
   // === EXT:TASK_CENTER:END ===
 ];
 

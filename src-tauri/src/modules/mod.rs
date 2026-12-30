@@ -17,8 +17,10 @@ pub mod ext_notice;
 pub mod ext_workflow;
 // === EXT:WORKFLOW:END ===
 // === EXT:FILE:START ===
+pub mod ext_file;
 // === EXT:FILE:END ===
 // === EXT:DOCUMENT:START ===
 // === EXT:DOCUMENT:END ===
 // === EXT:TASK_CENTER:START ===
+pub mod ext_task_center;
 // === EXT:TASK_CENTER:END ===

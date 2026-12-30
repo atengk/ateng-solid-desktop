@@ -163,6 +163,7 @@ pub fn run() {
             // === EXT:WORKFLOW:START ===
             // === EXT:WORKFLOW:END ===
             // === EXT:FILE:START ===
+            crate::modules::ext_file::setup_ext_file(app_handle);
             // === EXT:FILE:END ===
             // === EXT:DOCUMENT:START ===
             // === EXT:DOCUMENT:END ===
@@ -297,10 +298,21 @@ pub fn run() {
             crate::modules::ext_workflow::ext_workflow_sync_hub,
             // === EXT:WORKFLOW:END ===
             // === EXT:FILE:START ===
+            crate::modules::ext_file::ext_file_list_upload_tasks,
+            crate::modules::ext_file::ext_file_enqueue_uploads,
+            crate::modules::ext_file::ext_file_pause_upload,
+            crate::modules::ext_file::ext_file_resume_upload,
+            crate::modules::ext_file::ext_file_rebuild_upload,
+            crate::modules::ext_file::ext_file_cancel_upload,
+            crate::modules::ext_file::ext_file_remove_upload_task,
+            crate::modules::ext_file::ext_file_capture_quick_share,
+            crate::modules::ext_file::ext_file_download_personal,
             // === EXT:FILE:END ===
             // === EXT:DOCUMENT:START ===
             // === EXT:DOCUMENT:END ===
             // === EXT:TASK_CENTER:START ===
+            crate::modules::ext_task_center::ext_task_center_download_and_reveal,
+            crate::modules::ext_task_center::ext_task_center_sync_badge,
             // === EXT:TASK_CENTER:END ===
         ])
         .run(tauri::generate_context!())

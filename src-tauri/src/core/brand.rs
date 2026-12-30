@@ -72,3 +72,9 @@ pub const EVENT_EXT_WORKSPACE_SYNCED: &str = "solid://ext-workspace-synced";
 
 /// `ext-workspace` Rust 60s 待办到期提醒广播事件名（供前端同步展示或无原生通知插件时兜底轻提示）
 pub const EVENT_EXT_WORKSPACE_DUE_REMINDER: &str = "solid://ext-workspace-due-reminder";
+
+/// `ext-file` 本地上传队列任务进度与状态变更广播事件名
+pub const EVENT_EXT_FILE_UPLOAD_UPDATED: &str = "solid://ext-file-upload-updated";
+
+/// `ext-file` 截屏标注一键快传并复制外链完成广播事件名（用于主窗轻提示带快捷跳转）
+pub const EVENT_EXT_FILE_CAPTURE_SHARED: &str = "solid://ext-file-capture-shared";

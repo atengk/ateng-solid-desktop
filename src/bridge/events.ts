@@ -39,6 +39,10 @@ export const SOLID_EVENTS = {
   EXT_WORKSPACE_SYNCED: 'solid://ext-workspace-synced',
   /** `ext-workspace` Rust 60s 待办到期提醒广播（含锁屏脱敏与无 OS 通知插件兜底） */
   EXT_WORKSPACE_DUE_REMINDER: 'solid://ext-workspace-due-reminder',
+  /** `ext-file` 本地断点快传任务状态、分片进度与终态变更广播 */
+  EXT_FILE_UPLOAD_UPDATED: 'solid://ext-file-upload-updated',
+  /** `ext-file` 截屏标注一键快传并复制 7 天受控外链完成广播 */
+  EXT_FILE_CAPTURE_SHARED: 'solid://ext-file-capture-shared',
 } as const;
 
 export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];
