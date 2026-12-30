@@ -189,7 +189,7 @@ pub fn load_persisted_shell_data(app: &AppHandle) -> LoadedShellPreferences {
     }
 }
 
-fn persist_store_value(app: &AppHandle, key: &str, value: Value) -> Result<(), String> {
+pub(crate) fn persist_store_value(app: &AppHandle, key: &str, value: Value) -> Result<(), String> {
     let store = app
         .store(PREFERENCES_STORE_FILE)
         .map_err(|err| format!("无法打开偏好存储文件: {err}"))?;
@@ -199,7 +199,10 @@ fn persist_store_value(app: &AppHandle, key: &str, value: Value) -> Result<(), S
         .map_err(|err| format!("持久化本地偏好失败: {err}"))
 }
 
-fn persist_profiles(app: &AppHandle, profiles: &ProfileRegistryData) -> Result<(), String> {
+pub(crate) fn persist_profiles(
+    app: &AppHandle,
+    profiles: &ProfileRegistryData,
+) -> Result<(), String> {
     persist_store_value(app, KEY_PROFILES, json!(profiles))
 }
 

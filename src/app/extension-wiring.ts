@@ -1,4 +1,19 @@
 import type { ComponentType } from 'react';
+// === EXT:DESKTOP:START ===
+import { EXT_DESKTOP_SLICE } from '@/modules/ext-desktop';
+// === EXT:DESKTOP:END ===
+// === EXT:WORKSPACE:START ===
+// === EXT:WORKSPACE:END ===
+// === EXT:NOTICE:START ===
+// === EXT:NOTICE:END ===
+// === EXT:WORKFLOW:START ===
+// === EXT:WORKFLOW:END ===
+// === EXT:FILE:START ===
+// === EXT:FILE:END ===
+// === EXT:DOCUMENT:START ===
+// === EXT:DOCUMENT:END ===
+// === EXT:TASK_CENTER:START ===
+// === EXT:TASK_CENTER:END ===
 
 /**
  * 桌面端 7 项官方扩展单点声明式装配中心（`extension-wiring.ts`）。
@@ -122,12 +137,14 @@ export interface ExtensionCaptureActionSlot extends ExtensionPermissionGate {
   execute: (payload: CaptureActionPayload) => Promise<void>;
 }
 
-/** 槽位 7：设置页扩展分组面板 */
+/** 槽位 7：设置页扩展分组面板（支持独立分栏 `tab` 或内嵌至「账号与设备」`account-inline`） */
 export interface ExtensionSettingsSectionSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   title: string;
   order: number;
+  /** 挂载位置：默认 `'tab'`（左侧设置独立分栏）；可选 `'account-inline'`（嵌入「账号与设备」页底部） */
+  placement?: 'tab' | 'account-inline';
   component: ComponentType;
 }
 
@@ -137,6 +154,14 @@ export interface ExtensionLifecycleHookSlot {
   extensionId: DesktopExtensionId;
   onAuthenticated?: () => Promise<void> | void;
   onSessionCleared?: () => Promise<void> | void;
+}
+
+/** 槽位 9：全局无条件守护宿主槽（冷启动未登录态也需挂载，如 `ext-desktop` 强更阻断与擦除告知守卫） */
+export interface ExtensionGlobalOverlaySlot {
+  id: string;
+  extensionId: DesktopExtensionId;
+  order: number;
+  component: ComponentType;
 }
 
 /** 单个桌面扩展切片的完整声明式清单（全部槽位均可选） */
@@ -151,6 +176,7 @@ export interface DesktopExtensionSlice extends ExtensionPermissionGate {
   readonly captureActions?: readonly ExtensionCaptureActionSlot[];
   readonly settingsSections?: readonly ExtensionSettingsSectionSlot[];
   readonly lifecycleHooks?: readonly ExtensionLifecycleHookSlot[];
+  readonly globalOverlays?: readonly ExtensionGlobalOverlaySlot[];
 }
 
 /** 经过三重门控解析后的运行期生效扩展视图 */
@@ -165,7 +191,9 @@ export interface ResolvedExtensionWiring {
   readonly drawerTabs: readonly ExtensionDrawerTabSlot[];
   readonly captureActions: readonly ExtensionCaptureActionSlot[];
   readonly settingsSections: readonly ExtensionSettingsSectionSlot[];
+  readonly accountSettingsSections: readonly ExtensionSettingsSectionSlot[];
   readonly lifecycleHooks: readonly ExtensionLifecycleHookSlot[];
+  readonly globalOverlays: readonly ExtensionGlobalOverlaySlot[];
 }
 
 /**
@@ -174,6 +202,7 @@ export interface ResolvedExtensionWiring {
  */
 export const REGISTERED_EXTENSION_SLICES: readonly DesktopExtensionSlice[] = [
   // === EXT:DESKTOP:START ===
+  EXT_DESKTOP_SLICE,
   // === EXT:DESKTOP:END ===
   // === EXT:WORKSPACE:START ===
   // === EXT:WORKSPACE:END ===
@@ -265,11 +294,18 @@ export function resolveActiveExtensions(
     .flatMap((s) => s.captureActions ?? [])
     .filter((slot) => allowSlot(slot, userPermissions))
     .sort(byOrder);
-  const settingsSections = activeSlices
+  const allSettingsSections = activeSlices
     .flatMap((s) => s.settingsSections ?? [])
     .filter((slot) => allowSlot(slot, userPermissions))
     .sort(byOrder);
+  const settingsSections = allSettingsSections.filter((s) => s.placement !== 'account-inline');
+  const accountSettingsSections = allSettingsSections.filter(
+    (s) => s.placement === 'account-inline',
+  );
   const lifecycleHooks = activeSlices.flatMap((s) => s.lifecycleHooks ?? []);
+  // 全局守护槽（如 ext-desktop 冷启动未登录态强更门禁与 129009/129010/129011 告知）只要该扩展被编译进包即挂载，
+  // 自身内部在已登录态才受 enabledExtensions 约束发起认证心跳，避免登录前漏掉强更阻断或擦除弹窗。
+  const globalOverlays = slices.flatMap((s) => s.globalOverlays ?? []).sort(byOrder);
 
   return {
     activeExtensionIds: activeSlices.map((s) => s.id),
@@ -282,6 +318,8 @@ export function resolveActiveExtensions(
     drawerTabs,
     captureActions,
     settingsSections,
+    accountSettingsSections,
     lifecycleHooks,
+    globalOverlays,
   };
 }

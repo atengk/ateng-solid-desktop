@@ -97,6 +97,8 @@ export interface ShellStoreState {
   clipboardPaused: boolean;
   pendingRecoveryCodes: string[] | null;
   profileModalOpen: boolean;
+  /** 收到 `129011`（设备已擦除）时置为 true，驱动登录页高亮「重置本机终端指纹」逃生按钮 */
+  deviceFingerprintResetSuggested: boolean;
 
   hydrateFromHost: () => Promise<void>;
   hydrateExtensionHub: () => Promise<void>;
@@ -130,6 +132,7 @@ export interface ShellStoreState {
   unlockPin: (pin: string) => Promise<PinUnlockResponse>;
   forgotPin: () => Promise<void>;
   clearPendingRecoveryCodes: () => void;
+  setDeviceFingerprintResetSuggested: (suggested: boolean) => void;
   handleSessionExpired: () => void;
 }
 
@@ -171,6 +174,7 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
   clipboardPaused: false,
   pendingRecoveryCodes: null,
   profileModalOpen: false,
+  deviceFingerprintResetSuggested: false,
 
   hydrateFromHost: async () => {
     const [snapshot, maximized, profileReg] = await Promise.all([
@@ -457,6 +461,7 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
 
   resetDeviceId: async () => {
     const snapshot = await resetDesktopDeviceId();
+    set({ deviceFingerprintResetSuggested: false });
     get().applyHostSnapshot(snapshot);
   },
 
@@ -499,6 +504,9 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
   },
 
   clearPendingRecoveryCodes: () => set({ pendingRecoveryCodes: null }),
+
+  setDeviceFingerprintResetSuggested: (suggested) =>
+    set({ deviceFingerprintResetSuggested: suggested }),
 
   handleSessionExpired: () => {
     set({

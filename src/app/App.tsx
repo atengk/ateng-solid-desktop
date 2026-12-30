@@ -74,7 +74,12 @@ export function App() {
             <Route path="clipboard" element={<CoreClipboardView />} />
             <Route
               path="settings"
-              element={<CoreSettingsView settingsSections={wiring.settingsSections} />}
+              element={
+                <CoreSettingsView
+                  settingsSections={wiring.settingsSections}
+                  accountSettingsSections={wiring.accountSettingsSections}
+                />
+              }
             />
             {wiring.navItems.map((item) => {
               const ExtensionView = item.component;

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import type { ExtensionSettingsSectionSlot } from '@/app/extension-wiring';
 import {
   fetchPersonalProfile,
   kickoutPersonalSession,
@@ -36,7 +37,13 @@ import { Button } from '@/core/ui/Button';
  * @since 2026-12-30
  */
 
-export function AccountDeviceSettingsPanel() {
+export interface AccountDeviceSettingsPanelProps {
+  accountExtensions?: readonly ExtensionSettingsSectionSlot[];
+}
+
+export function AccountDeviceSettingsPanel({
+  accountExtensions = [],
+}: AccountDeviceSettingsPanelProps) {
   const sessionsCaptionId = useId();
   const currentUser = useShellStore((s) => s.currentUser);
   const authStatus = useShellStore((s) => s.authStatus);
@@ -460,6 +467,11 @@ export function AccountDeviceSettingsPanel() {
           </Button>
         </div>
       </section>
+      {/* 5. 扩展挂载至「账号与设备」的专属区块（如 ext-desktop 历史桌面终端与遗失自助擦除） */}
+      {accountExtensions.map((slot) => {
+        const ExtSection = slot.component;
+        return <ExtSection key={slot.id} />;
+      })}
     </div>
   );
 }

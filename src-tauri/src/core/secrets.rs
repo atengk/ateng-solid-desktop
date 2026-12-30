@@ -2,8 +2,8 @@
 //!
 //! 安全红线：
 //! - Service 名称严格绑定应用 `APP_IDENTIFIER`；
-//! - 按 `profileId` 隔离 `satoken-admin` 槽位，按 `(profileId, ownerTenantId, userId)` 预留 PIN 槽位，
-//!   按 `profileId` 独立预留 `ext-desktop` 设备防伪凭据槽（401 清态与常规登出绝不误删）；
+//! - 按 `profileId` 隔离 `satoken-admin` 槽位，按 `(profileId, ownerTenantId, userId)` 隔离 PIN 槽位
+//!   与 `ext-desktop` 设备防伪凭据槽 `{ deviceRecordId, deviceSecret }`（401 清态与常规登出绝不误删）；
 //! - Linux 缺失 Secret Service 守护进程时 Fail-Closed 自动降级为纯进程内存态，严禁明文落盘；
 //! - 仅在 `#[cfg(debug_assertions)]` 开发编译态支持显式环境变量 `SOLID_DESKTOP_DEV_MEMORY_KEYRING=1`
 //!   切入内存桩以缓解 macOS 未签名重编弹窗，Release 产物物理不含此分支。
@@ -140,6 +140,16 @@ impl SecretBackend for OsKeyringBackend {
     }
 }
 
+/// 三维隔离的 `ext-desktop` 设备防伪凭据载荷（按 `profileId × ownerTenantId × userId` 落于 OS Keyring，严禁出 Rust）
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceProofCredential {
+    /// 服务端签发的桌面终端台账主键（`ext_desktop_device.id`，用于消歧共享工位机多账号记录）
+    pub device_record_id: i64,
+    /// 服务端一次性下发的 32 字节高熵对称防伪密钥
+    pub device_secret: String,
+}
+
 /// 高敏凭据统一门面（封装槽位命名空间隔离与 Fail-Closed 降级逻辑）
 pub struct CredentialVault {
     backend: Arc<dyn SecretBackend>,
@@ -207,6 +217,10 @@ impl CredentialVault {
         format!("ext-desktop:{profile_id}:device-secret")
     }
 
+    fn scoped_device_proof_key(profile_id: &str, owner_tenant_id: &str, user_id: &str) -> String {
+        format!("ext-desktop:{profile_id}:{owner_tenant_id}:{user_id}:device-proof")
+    }
+
     fn pin_hash_key(profile_id: &str, owner_tenant_id: &str, user_id: &str) -> String {
         format!("pin:{profile_id}:{owner_tenant_id}:{user_id}")
     }
@@ -237,16 +251,66 @@ impl CredentialVault {
             .delete_secret(&Self::session_token_key(profile_id))
     }
 
-    /// 写入预留给 `ext-desktop` 的设备防伪凭据槽（401 清态不误删）
+    /// 写入预留给 `ext-desktop` 的旧单维设备防伪凭据槽（仅保留兼容旧调用，新逻辑统一使用三维 `set_device_proof`）
     pub fn set_device_secret(&self, profile_id: &str, secret: &str) -> Result<(), String> {
         self.backend
             .set_secret(&Self::device_secret_key(profile_id), secret)
     }
 
-    /// 读取预留给 `ext-desktop` 的设备防伪凭据槽
+    /// 读取预留给 `ext-desktop` 的旧单维设备防伪凭据槽
     pub fn get_device_secret(&self, profile_id: &str) -> Result<Option<String>, String> {
         self.backend
             .get_secret(&Self::device_secret_key(profile_id))
+    }
+
+    /// 写入按 `(profileId, ownerTenantId, userId)` 三维隔离的设备防伪凭据（401 清态与常规登出绝不误删）
+    pub fn set_device_proof(
+        &self,
+        profile_id: &str,
+        owner_tenant_id: &str,
+        user_id: &str,
+        proof: &DeviceProofCredential,
+    ) -> Result<(), String> {
+        let serialized =
+            serde_json::to_string(proof).map_err(|err| format!("序列化设备防伪凭据失败: {err}"))?;
+        self.backend.set_secret(
+            &Self::scoped_device_proof_key(profile_id, owner_tenant_id, user_id),
+            &serialized,
+        )
+    }
+
+    /// 读取指定 `(profileId, ownerTenantId, userId)` 对应的设备防伪凭据（严禁返回前端 WebView）
+    pub fn get_device_proof(
+        &self,
+        profile_id: &str,
+        owner_tenant_id: &str,
+        user_id: &str,
+    ) -> Result<Option<DeviceProofCredential>, String> {
+        let Some(raw) = self.backend.get_secret(&Self::scoped_device_proof_key(
+            profile_id,
+            owner_tenant_id,
+            user_id,
+        ))?
+        else {
+            return Ok(None);
+        };
+        let parsed = serde_json::from_str::<DeviceProofCredential>(&raw)
+            .map_err(|err| format!("解析设备防伪凭据失败: {err}"))?;
+        Ok(Some(parsed))
+    }
+
+    /// 清理指定 `(profileId, ownerTenantId, userId)` 的设备防伪凭据（仅在 `129010` 远程擦除闭环调用）
+    pub fn clear_device_proof(
+        &self,
+        profile_id: &str,
+        owner_tenant_id: &str,
+        user_id: &str,
+    ) -> Result<(), String> {
+        self.backend.delete_secret(&Self::scoped_device_proof_key(
+            profile_id,
+            owner_tenant_id,
+            user_id,
+        ))
     }
 
     /// 写入本机 6 位快捷 PIN 盐与哈希串（仅在非 `MemoryFallback` 密钥环可用态允许持久化）
@@ -349,6 +413,64 @@ mod tests {
                 .expect("keep device secret")
                 .as_deref(),
             Some("dev-secret-keep-on-401")
+        );
+    }
+
+    #[test]
+    fn scoped_device_proofs_isolate_shared_workstation_accounts() {
+        let vault = CredentialVault::with_backend(
+            Arc::new(InMemorySecretBackend::new(KeyringMode::OsNative)),
+            None,
+        );
+        let proof_a = DeviceProofCredential {
+            device_record_id: 10001,
+            device_secret: "secret-alice".into(),
+        };
+        let proof_b = DeviceProofCredential {
+            device_record_id: 10002,
+            device_secret: "secret-bob".into(),
+        };
+
+        vault
+            .set_device_proof("prod", "10", "u-alice", &proof_a)
+            .expect("set alice proof");
+        vault
+            .set_device_proof("prod", "10", "u-bob", &proof_b)
+            .expect("set bob proof");
+
+        // 清理会话令牌不得误删三维防伪凭据
+        vault
+            .set_session_token("prod", "tok-live")
+            .expect("set token");
+        vault.clear_session_token("prod").expect("clear token");
+        assert_eq!(
+            vault
+                .get_device_proof("prod", "10", "u-alice")
+                .expect("get alice"),
+            Some(proof_a.clone())
+        );
+        assert_eq!(
+            vault
+                .get_device_proof("prod", "10", "u-bob")
+                .expect("get bob"),
+            Some(proof_b.clone())
+        );
+
+        // 仅粉碎账号 A 凭据不伤同机账号 B
+        vault
+            .clear_device_proof("prod", "10", "u-alice")
+            .expect("clear alice");
+        assert_eq!(
+            vault
+                .get_device_proof("prod", "10", "u-alice")
+                .expect("alice cleared"),
+            None
+        );
+        assert_eq!(
+            vault
+                .get_device_proof("prod", "10", "u-bob")
+                .expect("bob intact"),
+            Some(proof_b)
         );
     }
 }

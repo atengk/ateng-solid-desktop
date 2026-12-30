@@ -5,6 +5,7 @@
 //! @since 2026-12-30
 
 // === EXT:DESKTOP:START ===
+pub mod ext_desktop;
 // === EXT:DESKTOP:END ===
 // === EXT:WORKSPACE:START ===
 // === EXT:WORKSPACE:END ===

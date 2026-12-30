@@ -51,3 +51,12 @@ pub const EVENT_EXT_BADGES_CHANGED: &str = "solid://ext-badges-changed";
 
 /// 唤起主工作台右侧统一「传输与任务抽屉」并聚焦目标页签广播事件名
 pub const EVENT_DRAWER_OPEN: &str = "solid://drawer-open";
+
+/// `ext-desktop` 终端信任拦截状态（`129009` 吊销 / `129010` 已完成远程擦除 / `129011` 已擦除）广播事件名
+pub const EVENT_EXT_DESKTOP_SECURITY_NOTICE: &str = "solid://ext-desktop-security-notice";
+
+/// `ext-desktop` 更新策略快照变更广播事件名（冷启动 `/policy` 与在线心跳共享）
+pub const EVENT_EXT_DESKTOP_UPDATE_POLICY: &str = "solid://ext-desktop-update-policy";
+
+/// `ext-desktop` 签名自更新下载与安装进度广播事件名
+pub const EVENT_EXT_DESKTOP_UPDATE_PROGRESS: &str = "solid://ext-desktop-update-progress";

@@ -76,6 +76,10 @@ export function LoginView() {
   const saveProfile = useShellStore((s) => s.saveProfile);
   const completeLoginAndHydrate = useShellStore((s) => s.completeLoginAndHydrate);
   const resetDeviceId = useShellStore((s) => s.resetDeviceId);
+  const deviceFingerprintResetSuggested = useShellStore((s) => s.deviceFingerprintResetSuggested);
+  const setDeviceFingerprintResetSuggested = useShellStore(
+    (s) => s.setDeviceFingerprintResetSuggested,
+  );
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
@@ -215,6 +219,7 @@ export function LoginView() {
 
     if (apiErr.code === 129011) {
       setShowDeviceResetEscape(true);
+      setDeviceFingerprintResetSuggested(true);
     }
   };
 
@@ -872,13 +877,17 @@ export function LoginView() {
           </>
         )}
 
-        {showDeviceResetEscape ? (
-          <div className="mt-3 flex items-center justify-between border-t border-border-muted pt-3 text-[11px] text-ink-secondary">
-            <span>当前设备指纹已被限制 (129011)？</span>
+        {showDeviceResetEscape || deviceFingerprintResetSuggested ? (
+          <div
+            data-testid="login-device-reset-escape"
+            className="mt-3 flex items-center justify-between gap-2 rounded-[var(--solid-desktop-radius-md)] border border-danger/30 bg-danger-soft px-3 py-2 text-[11px] text-ink"
+          >
+            <span>当前终端处于已擦除状态 (129011)，可重置终端指纹后重新接入：</span>
             <Button
               type="button"
               variant="danger"
               size="sm"
+              data-testid="login-reset-device-id-btn"
               onClick={() => void handleResetDeviceId()}
             >
               {t('login.resetDeviceId')}

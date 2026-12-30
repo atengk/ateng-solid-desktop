@@ -21,6 +21,7 @@ import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel';
 
 export interface CoreSettingsViewProps {
   settingsSections: readonly ExtensionSettingsSectionSlot[];
+  accountSettingsSections?: readonly ExtensionSettingsSectionSlot[];
 }
 
 type CoreTabId = 'general' | 'account' | 'security' | 'shortcuts' | 'diagnostics';
@@ -37,7 +38,10 @@ const CORE_TABS: ReadonlyArray<{
   { id: 'diagnostics', label: '诊断与关于', icon: Archive },
 ];
 
-export function CoreSettingsView({ settingsSections }: CoreSettingsViewProps) {
+export function CoreSettingsView({
+  settingsSections,
+  accountSettingsSections = [],
+}: CoreSettingsViewProps) {
   const effectiveLocale = useShellStore((s) => s.effectiveLocale);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab') || 'general';
@@ -114,7 +118,7 @@ export function CoreSettingsView({ settingsSections }: CoreSettingsViewProps) {
 
         <div className="min-w-0 md:col-span-9">
           {activeTab === 'account' ? (
-            <AccountDeviceSettingsPanel />
+            <AccountDeviceSettingsPanel accountExtensions={accountSettingsSections} />
           ) : activeTab === 'security' ? (
             <SecurityLockSettingsPanel />
           ) : activeTab === 'shortcuts' ? (

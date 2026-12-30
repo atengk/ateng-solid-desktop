@@ -48,6 +48,30 @@ export {
   toggleSpotlightWindow,
   type ParsedDeepLink,
 } from './desktop';
+export {
+  checkExtDesktopUpdatePolicy,
+  clearExtDesktopSecurityNotice,
+  flushExtDesktopPendingWipeAcks,
+  getExtDesktopSnapshot,
+  installExtDesktopUpdate,
+  listMyDesktopDevices,
+  relaunchExtDesktopApp,
+  setExtDesktopUpdateChannel,
+  triggerExtDesktopHeartbeat,
+  wipeMyDesktopDevice,
+  type AutoUpdateCapabilityMode,
+  type DesktopDeviceVO,
+  type DesktopUpdateChannel,
+  type DesktopUpdatePolicySnapshot,
+  type DesktopUpdatePolicyType,
+  type DeviceSecurityNotice,
+  type DeviceSecurityNoticeKind,
+  type ExtDesktopRuntimeSnapshot,
+  type HeartbeatCommandOutcome,
+  type UpdateInstallOutcome,
+  type UpdateProgressPayload,
+  type UpdaterCapabilityInfo,
+} from './ext-desktop';
 export { SOLID_EVENTS, listenTauriEvent, useTauriEvent, type SolidEventName } from './events';
 export {
   bootstrapDesktopSession,

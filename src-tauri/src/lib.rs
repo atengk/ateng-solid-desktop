@@ -89,6 +89,7 @@ pub fn run() {
 
     // 可选桌面扩展插件注册围栏（Spec 13D 各切片严格落入对应 EXT:<ID> 围栏）
     // === EXT:DESKTOP:START ===
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     // === EXT:DESKTOP:END ===
     // === EXT:WORKSPACE:START ===
     // === EXT:WORKSPACE:END ===
@@ -150,6 +151,7 @@ pub fn run() {
 
             // 可选桌面扩展初始化钩子与隔离库命名空间迁移围栏
             // === EXT:DESKTOP:START ===
+            crate::modules::ext_desktop::setup_ext_desktop(app_handle);
             // === EXT:DESKTOP:END ===
             // === EXT:WORKSPACE:START ===
             // === EXT:WORKSPACE:END ===
@@ -254,6 +256,14 @@ pub fn run() {
             app_quit,
             auth_save_recovery_codes_txt,
             // === EXT:DESKTOP:START ===
+            crate::modules::ext_desktop::ext_desktop_get_snapshot,
+            crate::modules::ext_desktop::ext_desktop_clear_security_notice,
+            crate::modules::ext_desktop::ext_desktop_set_channel,
+            crate::modules::ext_desktop::ext_desktop_check_update_policy,
+            crate::modules::ext_desktop::ext_desktop_heartbeat,
+            crate::modules::ext_desktop::ext_desktop_flush_pending_wipe_acks,
+            crate::modules::ext_desktop::ext_desktop_install_update,
+            crate::modules::ext_desktop::ext_desktop_relaunch_app,
             // === EXT:DESKTOP:END ===
             // === EXT:WORKSPACE:START ===
             // === EXT:WORKSPACE:END ===

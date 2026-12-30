@@ -65,6 +65,7 @@ tempfile = "3"
 tokio = { version = "1", features = ["full"] }
 
 # === EXT:DESKTOP:START ===
+tauri-plugin-updater = "2"
 # === EXT:DESKTOP:END ===
 # === EXT:WORKSPACE:START ===
 # === EXT:WORKSPACE:END ===

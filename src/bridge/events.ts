@@ -25,6 +25,12 @@ export const SOLID_EVENTS = {
   EXT_BADGES_CHANGED: 'solid://ext-badges-changed',
   /** 跨窗口或站内路由分发触发滑出主窗右侧统一「传输与任务抽屉」事件 */
   DRAWER_OPEN: 'solid://drawer-open',
+  /** `ext-desktop` 终端安全拦截（129009 吊销 / 129010 已擦除 / 129011 指纹限制）广播 */
+  EXT_DESKTOP_SECURITY_NOTICE: 'solid://ext-desktop-security-notice',
+  /** `ext-desktop` 三态更新策略快照更新广播 */
+  EXT_DESKTOP_UPDATE_POLICY: 'solid://ext-desktop-update-policy',
+  /** `ext-desktop` 签名热更新下载与安装进度广播 */
+  EXT_DESKTOP_UPDATE_PROGRESS: 'solid://ext-desktop-update-progress',
 } as const;
 
 export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];

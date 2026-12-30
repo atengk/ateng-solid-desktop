@@ -293,6 +293,11 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
         codes={pendingRecoveryCodes ?? []}
         onConfirmed={clearPendingRecoveryCodes}
       />
+
+      {wiring.globalOverlays.map((overlay) => {
+        const OverlayComp = overlay.component;
+        return <OverlayComp key={overlay.id} />;
+      })}
     </div>
   );
 }
