@@ -7,6 +7,17 @@
  */
 
 export {
+  CaptureOperationError,
+  cancelScreenCapture,
+  copyCapturedPngToClipboard,
+  fetchCaptureFrameBytes,
+  getActiveCaptureSession,
+  normalizeCaptureError,
+  openMacScreenRecordingSettings,
+  saveCapturedPngWithDialog,
+  startScreenCapture,
+} from './capture';
+export {
   clearClipboardHistory,
   deleteClipboardItem,
   listClipboardHistory,
@@ -80,6 +91,10 @@ export {
   type ApiErrorKind,
   type AuthStatus,
   type CaptchaVO,
+  type CaptureErrorKind,
+  type CaptureErrorPayload,
+  type CaptureSessionMeta,
+  type CapturedMonitorGeometry,
   type ClipboardItemKind,
   type ClipboardItemVO,
   type ClipboardListResponse,

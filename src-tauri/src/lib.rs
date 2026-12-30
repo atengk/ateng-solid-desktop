@@ -15,12 +15,15 @@ use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt;
 
 use crate::core::brand::{APP_IDENTIFIER, AUXILIARY_WINDOW_DENYLIST, EVENT_DEEP_LINK};
+use crate::core::capture::CaptureSessionState;
 use crate::core::clipboard_guard::SensitiveClipboardExemption;
 use crate::core::clipboard_history::spawn_clipboard_watcher;
 use crate::core::commands::{
     auth_bootstrap_session, auth_hydrate_info, auth_login, auth_logout,
-    auth_save_recovery_codes_txt, auth_update_password, clipboard_clear_all, clipboard_delete_item,
-    clipboard_list, clipboard_read_image_data_url, clipboard_set_paused, clipboard_toggle_pin,
+    auth_save_recovery_codes_txt, auth_update_password, capture_cancel, capture_copy_png,
+    capture_get_frame_bytes, capture_get_session, capture_open_screen_recording_settings,
+    capture_save_png, capture_start, clipboard_clear_all, clipboard_delete_item, clipboard_list,
+    clipboard_read_image_data_url, clipboard_set_paused, clipboard_toggle_pin,
     clipboard_write_item, clipboard_write_sensitive, device_reset_id, diagnostics_export_zip,
     focus_main_window, gateway_request, load_persisted_shell_data, pin_configure, pin_disable,
     pin_forgot_reset, pin_lock_now, pin_unlock, profile_delete, profile_list, profile_probe,
@@ -35,7 +38,7 @@ use crate::core::vault::VaultManager;
 
 /// 启动 Tauri v2 桌面主壳。
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // 1. 单实例插件必须排在第一位，确保二次唤起与深度链接参数先于其余插件接管
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let _ = focus_main_window(app);
@@ -61,7 +64,12 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_clipboard_manager::init());
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_plugin_macos_permissions::init());
+
+    builder
         .setup(|app| {
             let app_handle = app.handle();
             let loaded = load_persisted_shell_data(app_handle);
@@ -98,6 +106,7 @@ pub fn run() {
             app.manage(vault_manager);
             app.manage(PinLockManager::default());
             app.manage(SensitiveClipboardExemption::default());
+            app.manage(CaptureSessionState::default());
 
             // 启动纯本地零上云低功耗后台剪贴板监控线程
             spawn_clipboard_watcher(app_handle.clone());
@@ -153,6 +162,13 @@ pub fn run() {
             clipboard_set_paused,
             clipboard_write_item,
             clipboard_read_image_data_url,
+            capture_start,
+            capture_get_session,
+            capture_get_frame_bytes,
+            capture_copy_png,
+            capture_save_png,
+            capture_cancel,
+            capture_open_screen_recording_settings,
             auth_save_recovery_codes_txt,
         ])
         .run(tauri::generate_context!())

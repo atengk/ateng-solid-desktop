@@ -15,19 +15,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use reqwest::Method;
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_store::StoreExt;
 
 use super::brand::{
-    EVENT_CLIPBOARD_CHANGED, EVENT_SESSION_EXPIRED, EVENT_STATE_CHANGED, MAIN_WINDOW_LABEL,
-    PREFERENCES_STORE_FILE,
+    CAPTURE_OVERLAY_LABEL, EVENT_CLIPBOARD_CHANGED, EVENT_SESSION_EXPIRED, EVENT_STATE_CHANGED,
+    MAIN_WINDOW_LABEL, PREFERENCES_STORE_FILE,
+};
+use super::capture::{
+    save_captured_png, CaptureError, CaptureSessionMeta, CaptureSessionState, XcapCaptureBackend,
 };
 use super::clipboard_guard::SensitiveClipboardExemption;
 use super::clipboard_history::{
-    clear_clipboard_history, delete_clipboard_item, load_item_for_restore, query_clipboard_items,
-    read_clipboard_image_data_url, set_clipboard_item_pinned, ClipboardItemVO,
-    ClipboardListResponse, ClipboardQueryInput, ClipboardRestorePayload,
+    clear_clipboard_history, decode_png_to_rgba, delete_clipboard_item, load_item_for_restore,
+    query_clipboard_items, read_clipboard_image_data_url, set_clipboard_item_pinned,
+    ClipboardItemVO, ClipboardListResponse, ClipboardQueryInput, ClipboardRestorePayload,
 };
 use super::device::{generate_device_id, is_valid_device_id};
 use super::diagnostics::{
@@ -1048,6 +1051,152 @@ pub fn clipboard_read_image_data_url(
     id: String,
 ) -> Result<String, String> {
     vault_manager.with_active(|vault| read_clipboard_image_data_url(vault, &id))
+}
+
+fn close_capture_overlay_window(app: &AppHandle) {
+    if let Some(overlay) = app.get_webview_window(CAPTURE_OVERLAY_LABEL) {
+        let _ = overlay.close();
+    }
+}
+
+/// 触发当前鼠标所在屏单窗冻结抓帧并在目标显示器弹出无边框置顶 `capture-overlay` 覆盖窗
+#[tauri::command]
+pub async fn capture_start(
+    app: AppHandle,
+    capture_state: State<'_, CaptureSessionState>,
+) -> Result<CaptureSessionMeta, CaptureError> {
+    #[cfg(target_os = "macos")]
+    if !tauri_plugin_macos_permissions::check_screen_recording_permission().await {
+        return Err(CaptureError::macos_permission_denied());
+    }
+
+    let (cursor_x, cursor_y) = app
+        .cursor_position()
+        .map(|pos| (pos.x.round() as i32, pos.y.round() as i32))
+        .unwrap_or((0, 0));
+
+    close_capture_overlay_window(&app);
+
+    let (monitor, png_bytes) = tauri::async_runtime::spawn_blocking(move || {
+        use super::capture::CaptureBackend as _;
+        let backend = XcapCaptureBackend;
+        backend.check_permission()?;
+        backend.capture_monitor_at(cursor_x, cursor_y)
+    })
+    .await
+    .map_err(|err| CaptureError::capture_failed(format!("抓帧后台任务异常中止: {err}")))??;
+
+    let meta = capture_state.store_captured_frame(monitor, png_bytes)?;
+
+    let route = format!("index.html#/capture-overlay?id={}", meta.capture_id);
+    let overlay =
+        WebviewWindowBuilder::new(&app, CAPTURE_OVERLAY_LABEL, WebviewUrl::App(route.into()))
+            .title("Ateng Solid Capture")
+            .position(f64::from(meta.monitor.x), f64::from(meta.monitor.y))
+            .inner_size(
+                f64::from(meta.monitor.logical_width),
+                f64::from(meta.monitor.logical_height),
+            )
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .shadow(false)
+            .focused(true)
+            .visible(true)
+            .build()
+            .map_err(|err| {
+                capture_state.release_session(Some(&meta.capture_id));
+                CaptureError::capture_failed(format!("创建截屏标注覆盖窗失败: {err}"))
+            })?;
+
+    let app_for_cleanup = app.clone();
+    let cleanup_id = meta.capture_id.clone();
+    overlay.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            let state = app_for_cleanup.state::<CaptureSessionState>();
+            state.release_session(Some(&cleanup_id));
+        }
+    });
+
+    Ok(meta)
+}
+
+/// 读取当前截屏会话的显示器与缩放元数据（不含图像字节）
+#[tauri::command]
+pub fn capture_get_session(
+    capture_state: State<'_, CaptureSessionState>,
+) -> Option<CaptureSessionMeta> {
+    capture_state.active_meta()
+}
+
+/// 通过 Tauri v2 原生 `tauri::ipc::Response` 二进制字节流直传冻结帧 PNG（零 Base64 JSON 序列化）
+#[tauri::command]
+pub fn capture_get_frame_bytes(
+    capture_state: State<'_, CaptureSessionState>,
+    capture_id: String,
+) -> Result<tauri::ipc::Response, CaptureError> {
+    let bytes = capture_state.get_frame_bytes(&capture_id)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// 将裁剪标注合成后的 PNG 写入系统剪贴板、销毁覆盖窗并立即释放冻结帧内存
+#[tauri::command]
+pub fn capture_copy_png(
+    app: AppHandle,
+    capture_state: State<'_, CaptureSessionState>,
+    png_bytes: Vec<u8>,
+    capture_id: Option<String>,
+) -> Result<(), CaptureError> {
+    let (rgba, width, height) =
+        decode_png_to_rgba(&png_bytes).map_err(CaptureError::capture_failed)?;
+    let image = tauri::image::Image::new_owned(rgba, width, height);
+    app.clipboard()
+        .write_image(&image)
+        .map_err(|err| CaptureError::capture_failed(format!("写入系统剪贴板失败: {err}")))?;
+    capture_state.release_session(capture_id.as_deref());
+    close_capture_overlay_window(&app);
+    Ok(())
+}
+
+/// 将裁剪标注合成后的 PNG 另存至用户选定路径、销毁覆盖窗并立即释放冻结帧内存
+#[tauri::command]
+pub fn capture_save_png(
+    app: AppHandle,
+    capture_state: State<'_, CaptureSessionState>,
+    file_path: String,
+    png_bytes: Vec<u8>,
+    capture_id: Option<String>,
+) -> Result<usize, CaptureError> {
+    let written = save_captured_png(&file_path, &png_bytes)?;
+    capture_state.release_session(capture_id.as_deref());
+    close_capture_overlay_window(&app);
+    Ok(written)
+}
+
+/// 取消或结束截屏：立即释放冻结帧内存并销毁 `capture-overlay` 窗口
+#[tauri::command]
+pub fn capture_cancel(
+    app: AppHandle,
+    capture_state: State<'_, CaptureSessionState>,
+    capture_id: Option<String>,
+) -> Result<(), String> {
+    capture_state.release_session(capture_id.as_deref());
+    close_capture_overlay_window(&app);
+    Ok(())
+}
+
+/// macOS 一键请求录屏权限并跳转「系统设置 ➔ 隐私与安全性 ➔ 录屏与系统录音」
+#[tauri::command]
+pub async fn capture_open_screen_recording_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        tauri_plugin_macos_permissions::request_screen_recording_permission().await;
+        let _ = std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+            .spawn();
+    }
+    Ok(())
 }
 
 /// 将 MFA 首绑一次性 8 组恢复码安全另存为纯文本 `.txt` 文件

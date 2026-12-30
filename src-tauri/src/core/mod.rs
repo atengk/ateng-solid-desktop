@@ -4,6 +4,7 @@
 //! @since 2026-12-30
 
 pub mod brand;
+pub mod capture;
 pub mod clipboard_guard;
 pub mod clipboard_history;
 pub mod commands;

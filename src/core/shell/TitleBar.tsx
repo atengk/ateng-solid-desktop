@@ -5,18 +5,23 @@ import {
   Lock,
   LogOut,
   Minus,
+  Scissors,
   Server,
   ShieldAlert,
   Square,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import {
   closeCurrentWindow,
   isInsecureLanHttpUrl,
   minimizeCurrentWindow,
+  normalizeCaptureError,
   normalizeDesktopApiError,
+  openMacScreenRecordingSettings,
+  startScreenCapture,
   toggleMaximizeCurrentWindow,
 } from '@/bridge';
 import type { ExtensionTopBarWidgetSlot } from '@/app/extension-wiring';
@@ -65,6 +70,33 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
 
   const isMac = platform === 'macos';
   const showWindowControls = !isMac && runtimeMode === 'tauri';
+  const [capturing, setCapturing] = useState(false);
+
+  const handleStartCapture = async () => {
+    if (capturing) return;
+    setCapturing(true);
+    try {
+      await startScreenCapture();
+    } catch (err) {
+      const captureErr = normalizeCaptureError(err);
+      if (captureErr.kind === 'permission_denied' && captureErr.canOpenSystemSettings) {
+        toast.warning(captureErr.message, {
+          action: {
+            label: '打开系统录屏设置',
+            onClick: () => {
+              void openMacScreenRecordingSettings();
+            },
+          },
+        });
+      } else if (captureErr.kind === 'wayland_restricted') {
+        toast.warning(captureErr.message);
+      } else {
+        toast.error(captureErr.message);
+      }
+    } finally {
+      setCapturing(false);
+    }
+  };
 
   const handleToggleMaximize = async () => {
     const next = await toggleMaximizeCurrentWindow();
@@ -175,8 +207,22 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
         ) : null}
       </div>
 
-      {/* 右侧：扩展顶栏微标 + 锁屏键 + 登录用户退出 + Windows/Linux 原生窗口控制键 */}
+      {/* 右侧：全局截屏（不依赖登录） + 扩展顶栏微标 + 锁屏键 + 登录用户退出 + Windows/Linux 原生窗口控制键 */}
       <div className="flex shrink-0 items-center gap-1.5">
+        {runtimeMode === 'tauri' ? (
+          <button
+            type="button"
+            data-testid="titlebar-capture-btn"
+            disabled={capturing}
+            title="全局截屏与选区标注（纯本地，无需登录）"
+            aria-label="全局截屏与选区标注"
+            onClick={() => void handleStartCapture()}
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[4px] text-ink-secondary transition-colors hover:bg-subtle hover:text-brand disabled:opacity-50"
+          >
+            <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
+
         {isSignedIn
           ? topBarWidgets.map((widget) => {
               const WidgetComp = widget.component;

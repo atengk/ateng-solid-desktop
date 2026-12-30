@@ -16,6 +16,9 @@ pub const URL_SCHEME: &str = "solid-desktop";
 /// 主工作台窗口标签
 pub const MAIN_WINDOW_LABEL: &str = "main";
 
+/// 全局截屏选区标注覆盖窗标签（按需创建、用毕销毁）
+pub const CAPTURE_OVERLAY_LABEL: &str = "capture-overlay";
+
 /// 辅助浮窗白名单：显式排除 `tauri-plugin-window-state` 几何持久化，防副窗闪位
 pub const AUXILIARY_WINDOW_DENYLIST: &[&str] = &["spotlight", "tray-popover", "capture-overlay"];
 

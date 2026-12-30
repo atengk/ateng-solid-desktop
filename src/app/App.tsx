@@ -6,11 +6,11 @@ import { resolveActiveExtensions } from '@/app/extension-wiring';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
 import {
-  CaptureOverlayPlaceholderView,
   SpotlightPlaceholderView,
   TrayPopoverPlaceholderView,
 } from '@/core/views/AuxiliaryWindowPlaceholder';
 import { CoreClipboardView } from '@/core/views/CoreClipboardView';
+import { CaptureOverlayView } from '@/core/views/CaptureOverlayView';
 import { CoreHomeView } from '@/core/views/CoreHomeView';
 import { CoreSettingsView } from '@/core/views/CoreSettingsView';
 
@@ -87,7 +87,10 @@ export function App() {
           </Route>
           <Route path="/spotlight" element={<SpotlightPlaceholderView />} />
           <Route path="/tray-popover" element={<TrayPopoverPlaceholderView />} />
-          <Route path="/capture-overlay" element={<CaptureOverlayPlaceholderView />} />
+          <Route
+            path="/capture-overlay"
+            element={<CaptureOverlayView captureActions={wiring.captureActions} />}
+          />
           <Route path="*" element={<Navigate to="/main/home" replace />} />
         </Routes>
       </HashRouter>

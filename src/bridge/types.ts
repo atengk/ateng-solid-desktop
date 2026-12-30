@@ -165,6 +165,43 @@ export interface ClipboardListResponse {
   paused: boolean;
 }
 
+/** 截屏结构化错误类型 */
+export type CaptureErrorKind =
+  | 'permission_denied'
+  | 'wayland_restricted'
+  | 'capture_failed'
+  | 'session_not_found'
+  | 'invalid_path';
+
+/** 对应 Rust `CaptureError` */
+export interface CaptureErrorPayload {
+  kind: CaptureErrorKind;
+  code: string;
+  message: string;
+  canOpenSystemSettings: boolean;
+}
+
+/** 对应 Rust `CapturedMonitorGeometry` */
+export interface CapturedMonitorGeometry {
+  monitorId: number;
+  monitorName: string;
+  x: number;
+  y: number;
+  logicalWidth: number;
+  logicalHeight: number;
+  physicalWidth: number;
+  physicalHeight: number;
+  scaleFactor: number;
+}
+
+/** 对应 Rust `CaptureSessionMeta`（严禁携带图像字节，帧经二进制直传） */
+export interface CaptureSessionMeta {
+  captureId: string;
+  monitor: CapturedMonitorGeometry;
+  byteSize: number;
+  createdAt: number;
+}
+
 /** 单套多环境连接配置 */
 export interface ConnectionProfile {
   id: string;
