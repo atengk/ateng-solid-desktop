@@ -25,13 +25,15 @@ use crate::core::commands::{
     capture_open_screen_recording_settings, capture_save_png, capture_start, clipboard_clear_all,
     clipboard_delete_item, clipboard_list, clipboard_read_image_data_url, clipboard_set_paused,
     clipboard_toggle_pin, clipboard_write_item, clipboard_write_sensitive, device_reset_id,
-    diagnostics_export_zip, focus_main_window, gateway_request, load_persisted_shell_data,
-    pin_configure, pin_disable, pin_forgot_reset, pin_lock_now, pin_unlock, profile_delete,
-    profile_list, profile_probe, profile_save, profile_switch, shell_get_snapshot,
-    shell_set_close_behavior, shell_set_idle_lock_minutes, shell_set_locale, shell_set_theme,
-    shell_show_main_window, shortcuts_list, shortcuts_rebind, shortcuts_reset_defaults,
-    window_focus_main, window_hide_spotlight, window_hide_tray_popover, window_toggle_spotlight,
+    diagnostics_export_zip, ext_hub_get_snapshot, ext_hub_set_badge, ext_hub_set_tray_feed,
+    focus_main_window, gateway_request, load_persisted_shell_data, pin_configure, pin_disable,
+    pin_forgot_reset, pin_lock_now, pin_unlock, profile_delete, profile_list, profile_probe,
+    profile_save, profile_switch, shell_get_snapshot, shell_set_close_behavior,
+    shell_set_idle_lock_minutes, shell_set_locale, shell_set_theme, shell_show_main_window,
+    shortcuts_list, shortcuts_rebind, shortcuts_reset_defaults, window_focus_main,
+    window_hide_spotlight, window_hide_tray_popover, window_open_drawer, window_toggle_spotlight,
 };
+use crate::core::extension_hub::ExtensionRuntimeHub;
 use crate::core::gateway::GatewayRuntime;
 use crate::core::pin_lock::PinLockManager;
 use crate::core::secrets::CredentialVault;
@@ -85,6 +87,22 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_plugin_macos_permissions::init());
 
+    // 可选桌面扩展插件注册围栏（Spec 13D 各切片严格落入对应 EXT:<ID> 围栏）
+    // === EXT:DESKTOP:START ===
+    // === EXT:DESKTOP:END ===
+    // === EXT:WORKSPACE:START ===
+    // === EXT:WORKSPACE:END ===
+    // === EXT:NOTICE:START ===
+    // === EXT:NOTICE:END ===
+    // === EXT:WORKFLOW:START ===
+    // === EXT:WORKFLOW:END ===
+    // === EXT:FILE:START ===
+    // === EXT:FILE:END ===
+    // === EXT:DOCUMENT:START ===
+    // === EXT:DOCUMENT:END ===
+    // === EXT:TASK_CENTER:START ===
+    // === EXT:TASK_CENTER:END ===
+
     builder
         .setup(|app| {
             let app_handle = app.handle();
@@ -123,11 +141,28 @@ pub fn run() {
             app.manage(credentials);
             app.manage(gateway);
             app.manage(vault_manager);
+            app.manage(ExtensionRuntimeHub::new());
             app.manage(PinLockManager::default());
             app.manage(SensitiveClipboardExemption::default());
             app.manage(CaptureSessionState::default());
             app.manage(shortcut_registry);
             app.manage(bookmark_store);
+
+            // 可选桌面扩展初始化钩子与隔离库命名空间迁移围栏
+            // === EXT:DESKTOP:START ===
+            // === EXT:DESKTOP:END ===
+            // === EXT:WORKSPACE:START ===
+            // === EXT:WORKSPACE:END ===
+            // === EXT:NOTICE:START ===
+            // === EXT:NOTICE:END ===
+            // === EXT:WORKFLOW:START ===
+            // === EXT:WORKFLOW:END ===
+            // === EXT:FILE:START ===
+            // === EXT:FILE:END ===
+            // === EXT:DOCUMENT:START ===
+            // === EXT:DOCUMENT:END ===
+            // === EXT:TASK_CENTER:START ===
+            // === EXT:TASK_CENTER:END ===
 
             // 绑定主窗关闭最小化托盘与预热浮窗（Spotlight / TrayPopover）失焦自动隐藏
             attach_window_lifecycle_hooks(app_handle);
@@ -206,6 +241,10 @@ pub fn run() {
             window_toggle_spotlight,
             window_hide_spotlight,
             window_hide_tray_popover,
+            window_open_drawer,
+            ext_hub_get_snapshot,
+            ext_hub_set_badge,
+            ext_hub_set_tray_feed,
             shortcuts_list,
             shortcuts_rebind,
             shortcuts_reset_defaults,
@@ -214,6 +253,20 @@ pub fn run() {
             bookmarks_delete,
             app_quit,
             auth_save_recovery_codes_txt,
+            // === EXT:DESKTOP:START ===
+            // === EXT:DESKTOP:END ===
+            // === EXT:WORKSPACE:START ===
+            // === EXT:WORKSPACE:END ===
+            // === EXT:NOTICE:START ===
+            // === EXT:NOTICE:END ===
+            // === EXT:WORKFLOW:START ===
+            // === EXT:WORKFLOW:END ===
+            // === EXT:FILE:START ===
+            // === EXT:FILE:END ===
+            // === EXT:DOCUMENT:START ===
+            // === EXT:DOCUMENT:END ===
+            // === EXT:TASK_CENTER:START ===
+            // === EXT:TASK_CENTER:END ===
         ])
         .run(tauri::generate_context!())
         .expect("启动 Ateng Solid Desktop 原生壳失败");

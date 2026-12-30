@@ -10,6 +10,7 @@ pub mod clipboard_history;
 pub mod commands;
 pub mod device;
 pub mod diagnostics;
+pub mod extension_hub;
 pub mod gateway;
 pub mod pin_lock;
 pub mod profile;

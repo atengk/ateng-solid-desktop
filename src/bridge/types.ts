@@ -218,6 +218,30 @@ export interface ShortcutBindingVO {
   statusMessage?: string | null;
 }
 
+/** 对应 Rust `ExtensionTrayFeedItem`（跨窗口托盘轻量动态摘要） */
+export interface ExtensionTrayFeedItem {
+  id: string;
+  extensionId: string;
+  title: string;
+  subtitle?: string | null;
+  badge?: string | null;
+  bizUrl?: string | null;
+  timestamp?: number | null;
+}
+
+/** 对应 Rust `ExtensionHubSnapshot`（Rust `ExtensionRuntimeHub` 跨窗口广播快照） */
+export interface ExtensionHubSnapshot {
+  badges: Record<string, number>;
+  trayFeeds: Record<string, ExtensionTrayFeedItem[]>;
+  updatedAt: number;
+}
+
+/** 跨窗口滑出主窗右侧统一「传输与任务抽屉」事件载荷 */
+export interface DrawerOpenPayload {
+  tabId?: string | null;
+  focusId?: string | null;
+}
+
 /** 对应 Rust `WebBookmark` */
 export interface WebBookmark {
   id: string;

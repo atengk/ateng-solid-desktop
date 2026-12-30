@@ -20,9 +20,9 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_store::StoreExt;
 
 use super::brand::{
-    CAPTURE_OVERLAY_LABEL, EVENT_CLIPBOARD_CHANGED, EVENT_NAVIGATE, EVENT_SESSION_EXPIRED,
-    EVENT_STATE_CHANGED, MAIN_WINDOW_LABEL, PREFERENCES_STORE_FILE, SPOTLIGHT_WINDOW_LABEL,
-    TRAY_POPOVER_WINDOW_LABEL,
+    CAPTURE_OVERLAY_LABEL, EVENT_CLIPBOARD_CHANGED, EVENT_DRAWER_OPEN, EVENT_NAVIGATE,
+    EVENT_SESSION_EXPIRED, EVENT_STATE_CHANGED, MAIN_WINDOW_LABEL, PREFERENCES_STORE_FILE,
+    SPOTLIGHT_WINDOW_LABEL, TRAY_POPOVER_WINDOW_LABEL,
 };
 use super::capture::{
     save_captured_png, CaptureError, CaptureSessionMeta, CaptureSessionState, XcapCaptureBackend,
@@ -37,13 +37,16 @@ use super::device::{generate_device_id, is_valid_device_id};
 use super::diagnostics::{
     export_sanitized_diagnostics_zip, DiagnosticsExportResult, DiagnosticsSummary,
 };
+use super::extension_hub::{
+    broadcast_extension_hub, ExtensionHubSnapshot, ExtensionRuntimeHub, ExtensionTrayFeedItem,
+};
 use super::gateway::{
     ApiErrorKind, DesktopApiError, GatewayRequestContext, GatewayRuntime, SanitizedLoginResult,
 };
 use super::pin_lock::PinLockManager;
 use super::profile::{
-    build_default_dev_profile, validate_api_base_url, AdminProfileSnapshot, ProfileRegistryData,
-    SaveConnectionProfileInput,
+    build_default_dev_profile, validate_api_base_url, AdminProfileSnapshot, LastBoundIdentity,
+    ProfileRegistryData, SaveConnectionProfileInput,
 };
 use super::secrets::CredentialVault;
 use super::shortcuts::{
@@ -211,7 +214,7 @@ fn unix_epoch_secs() -> i64 {
         .unwrap_or(0)
 }
 
-fn build_gateway_context(
+pub(crate) fn build_gateway_context(
     shell_state: &ShellRuntimeState,
     attach_auth: bool,
     tenant_header: Option<String>,
@@ -222,13 +225,24 @@ fn build_gateway_context(
         ));
     };
 
+    let current_user = shell_state.current_user();
+    let bound_identity = profile.last_bound_identity.clone();
     let tenant_id = if attach_auth {
-        shell_state
-            .current_user()
-            .map(|u| u.tenant_id)
+        current_user
+            .as_ref()
+            .map(|u| u.tenant_id.clone())
+            .or_else(|| bound_identity.as_ref().map(|b| b.owner_tenant_id.clone()))
             .or(tenant_header)
     } else {
         tenant_header
+    };
+    let user_id = if attach_auth {
+        current_user
+            .as_ref()
+            .map(|u| u.user_id.clone())
+            .or_else(|| bound_identity.as_ref().map(|b| b.user_id.clone()))
+    } else {
+        None
     };
 
     Ok(GatewayRequestContext {
@@ -238,17 +252,26 @@ fn build_gateway_context(
         app_version: shell_state.app_version().to_string(),
         accept_language: shell_state.accept_language().to_string(),
         tenant_id,
+        user_id,
         attach_auth,
     })
 }
 
-fn handle_session_expired(
+fn clear_extension_hub_if_managed(app: &AppHandle) {
+    if let Some(hub) = app.try_state::<ExtensionRuntimeHub>() {
+        let cleared = hub.clear_all();
+        broadcast_extension_hub(app, &cleared);
+    }
+}
+
+pub(crate) fn handle_session_expired(
     app: &AppHandle,
     shell_state: &ShellRuntimeState,
     vault_manager: &VaultManager,
     expired_profile_id: &str,
 ) {
     vault_manager.close_active();
+    clear_extension_hub_if_managed(app);
 
     let updated_profiles = shell_state.mutate_profiles(|reg| {
         if let Some(profile) = reg.find_mut(expired_profile_id) {
@@ -403,6 +426,7 @@ pub fn profile_delete(
     let _ = credentials.clear_session_token(&profile_id);
     if was_active {
         vault_manager.close_active();
+        clear_extension_hub_if_managed(&app);
         let next_status = if updated.active_profile().is_some() {
             AuthStatus::Unauthenticated
         } else {
@@ -446,6 +470,7 @@ pub async fn profile_switch(
     profile_id: String,
 ) -> Result<ShellSnapshot, String> {
     vault_manager.close_active();
+    clear_extension_hub_if_managed(&app);
     let updated = state.mutate_profiles(|reg| {
         reg.set_active(&profile_id)?;
         Ok::<ProfileRegistryData, String>(reg.clone())
@@ -546,6 +571,11 @@ pub async fn auth_hydrate_info(
     let updated_profiles = state.mutate_profiles(|reg| {
         if let Some(p) = reg.find_mut(&ctx.profile_id) {
             p.last_login_summary = Some(profile_info.clone());
+            p.last_bound_identity = Some(LastBoundIdentity {
+                owner_tenant_id: profile_info.tenant_id.clone(),
+                user_id: profile_info.user_id.clone(),
+                recorded_at: profile_info.cached_at,
+            });
         }
         reg.clone()
     });
@@ -607,7 +637,23 @@ async fn bootstrap_active_session(
         tenant_id: active
             .last_login_summary
             .as_ref()
-            .map(|s| s.tenant_id.clone()),
+            .map(|s| s.tenant_id.clone())
+            .or_else(|| {
+                active
+                    .last_bound_identity
+                    .as_ref()
+                    .map(|b| b.owner_tenant_id.clone())
+            }),
+        user_id: active
+            .last_login_summary
+            .as_ref()
+            .map(|s| s.user_id.clone())
+            .or_else(|| {
+                active
+                    .last_bound_identity
+                    .as_ref()
+                    .map(|b| b.user_id.clone())
+            }),
         attach_auth: true,
     };
 
@@ -628,6 +674,11 @@ async fn bootstrap_active_session(
                 let updated_profiles = state.mutate_profiles(|reg| {
                     if let Some(p) = reg.find_mut(&active.id) {
                         p.last_login_summary = Some(info.clone());
+                        p.last_bound_identity = Some(LastBoundIdentity {
+                            owner_tenant_id: info.tenant_id.clone(),
+                            user_id: info.user_id.clone(),
+                            recorded_at: info.cached_at,
+                        });
                     }
                     reg.clone()
                 });
@@ -721,6 +772,7 @@ pub async fn auth_update_password(
     });
     let _ = persist_profiles(&app, &updated_profiles);
     vault_manager.close_active();
+    clear_extension_hub_if_managed(&app);
     let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None, false);
     let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
     Ok(snapshot)
@@ -752,6 +804,7 @@ pub async fn auth_logout(
     }
 
     vault_manager.close_active();
+    clear_extension_hub_if_managed(&app);
     let next_status = if state.active_profile().is_some() {
         AuthStatus::Unauthenticated
     } else {
@@ -842,6 +895,7 @@ pub fn pin_unlock(
         state.set_pin_state(true, false)
     } else if outcome.wiped_session {
         vault_manager.close_active();
+        clear_extension_hub_if_managed(&app);
         let updated_profiles = state.mutate_profiles(|reg| {
             if let Some(p) = reg.find_mut(&profile_id) {
                 p.last_login_summary = None;
@@ -883,6 +937,7 @@ pub fn pin_forgot_reset(
         let _ = persist_profiles(&app, &updated_profiles);
     }
     vault_manager.close_active();
+    clear_extension_hub_if_managed(&app);
     let next_status = if state.active_profile().is_some() {
         AuthStatus::Unauthenticated
     } else {
@@ -891,6 +946,58 @@ pub fn pin_forgot_reset(
     let snapshot = state.set_auth_state(next_status, None, false);
     let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
     Ok(snapshot)
+}
+
+/// 读取跨窗口扩展角标与托盘摘要当前快照
+#[tauri::command]
+pub fn ext_hub_get_snapshot(hub: State<'_, ExtensionRuntimeHub>) -> ExtensionHubSnapshot {
+    hub.snapshot()
+}
+
+/// 更新指定扩展（或子键）角标计数并广播至全部存活窗口及系统托盘提示
+#[tauri::command]
+pub fn ext_hub_set_badge(
+    app: AppHandle,
+    hub: State<'_, ExtensionRuntimeHub>,
+    extension_id: String,
+    count: u32,
+) -> ExtensionHubSnapshot {
+    let snapshot = hub.set_badge(&extension_id, count);
+    broadcast_extension_hub(&app, &snapshot);
+    snapshot
+}
+
+/// 更新指定扩展的托盘轻量动态摘要列表并广播至全部存活窗口
+#[tauri::command]
+pub fn ext_hub_set_tray_feed(
+    app: AppHandle,
+    hub: State<'_, ExtensionRuntimeHub>,
+    extension_id: String,
+    items: Vec<ExtensionTrayFeedItem>,
+) -> ExtensionHubSnapshot {
+    let snapshot = hub.set_tray_feed(&extension_id, items);
+    broadcast_extension_hub(&app, &snapshot);
+    snapshot
+}
+
+/// 唤起并聚焦主窗，同步滑出右侧统一「传输与任务抽屉」并聚焦目标页签/条目
+#[tauri::command]
+pub fn window_open_drawer(
+    app: AppHandle,
+    tab_id: Option<String>,
+    focus_id: Option<String>,
+) -> Result<(), String> {
+    let _ = hide_auxiliary_window(&app, TRAY_POPOVER_WINDOW_LABEL);
+    let _ = hide_auxiliary_window(&app, SPOTLIGHT_WINDOW_LABEL);
+    focus_main_window(&app)?;
+    let _ = app.emit(
+        EVENT_DRAWER_OPEN,
+        json!({
+            "tabId": tab_id,
+            "focusId": focus_id,
+        }),
+    );
+    Ok(())
 }
 
 /// 一键导出脱敏诊断排障包（`.zip`）

@@ -3,6 +3,8 @@ import { BRAND_CONFIG } from '@/core/config/brand';
 import { isTauriRuntime, NativeCapabilityUnavailableError } from './runtime';
 import {
   normalizeDesktopApiError,
+  type ExtensionHubSnapshot,
+  type ExtensionTrayFeedItem,
   type SaveWebBookmarkInput,
   type ShortcutAction,
   type ShortcutBindingVO,
@@ -18,6 +20,12 @@ import {
  */
 
 const BROWSER_BOOKMARKS_KEY = `${BRAND_CONFIG.storagePrefix}:web-bookmarks`;
+
+const browserExtensionHubState: ExtensionHubSnapshot = {
+  badges: {},
+  trayFeeds: {},
+  updatedAt: 0,
+};
 
 export const DEFAULT_WEB_BOOKMARKS: readonly WebBookmark[] = [
   {
@@ -100,6 +108,86 @@ export async function hideTrayPopoverWindow(): Promise<void> {
     return;
   }
   await invoke<void>('window_hide_tray_popover');
+}
+
+/** 唤起主窗并滑出右侧统一「传输与任务抽屉」，可选定位至指定扩展页签或条目 */
+export async function openMainDrawer(
+  tabId?: string | null,
+  focusId?: string | null,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke<void>('window_open_drawer', {
+    tabId: tabId ?? null,
+    focusId: focusId ?? null,
+  });
+}
+
+/** 读取 Rust `ExtensionRuntimeHub` 跨窗口扩展角标与托盘摘要快照 */
+export async function getExtensionHubSnapshot(): Promise<ExtensionHubSnapshot> {
+  if (!isTauriRuntime()) {
+    return {
+      badges: { ...browserExtensionHubState.badges },
+      trayFeeds: { ...browserExtensionHubState.trayFeeds },
+      updatedAt: browserExtensionHubState.updatedAt,
+    };
+  }
+  try {
+    return await invoke<ExtensionHubSnapshot>('ext_hub_get_snapshot');
+  } catch (err) {
+    throw normalizeDesktopApiError(err);
+  }
+}
+
+/** 更新指定扩展（或子键）跨窗口角标计数并广播至全部存活窗口与托盘提示 */
+export async function setExtensionBadge(
+  extensionId: string,
+  count: number,
+): Promise<ExtensionHubSnapshot> {
+  const safeCount = Math.max(0, Math.trunc(count));
+  if (!isTauriRuntime()) {
+    if (safeCount === 0) {
+      delete browserExtensionHubState.badges[extensionId];
+    } else {
+      browserExtensionHubState.badges[extensionId] = safeCount;
+    }
+    browserExtensionHubState.updatedAt = Math.floor(Date.now() / 1000);
+    return getExtensionHubSnapshot();
+  }
+  try {
+    return await invoke<ExtensionHubSnapshot>('ext_hub_set_badge', {
+      extensionId,
+      count: safeCount,
+    });
+  } catch (err) {
+    throw normalizeDesktopApiError(err);
+  }
+}
+
+/** 更新指定扩展的系统托盘轻量动态摘要列表并广播全窗口 */
+export async function setExtensionTrayFeed(
+  extensionId: string,
+  items: readonly ExtensionTrayFeedItem[],
+): Promise<ExtensionHubSnapshot> {
+  const trimmed = items.slice(0, 8).map((item) => ({ ...item }));
+  if (!isTauriRuntime()) {
+    if (trimmed.length === 0) {
+      delete browserExtensionHubState.trayFeeds[extensionId];
+    } else {
+      browserExtensionHubState.trayFeeds[extensionId] = trimmed;
+    }
+    browserExtensionHubState.updatedAt = Math.floor(Date.now() / 1000);
+    return getExtensionHubSnapshot();
+  }
+  try {
+    return await invoke<ExtensionHubSnapshot>('ext_hub_set_tray_feed', {
+      extensionId,
+      items: trimmed,
+    });
+  } catch (err) {
+    throw normalizeDesktopApiError(err);
+  }
 }
 
 /** 优雅退出桌面应用进程 */

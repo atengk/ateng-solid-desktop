@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowDownUp,
   Building2,
   Command,
   Copy,
@@ -26,7 +27,10 @@ import {
   toggleMaximizeCurrentWindow,
   toggleSpotlightWindow,
 } from '@/bridge';
-import type { ExtensionTopBarWidgetSlot } from '@/app/extension-wiring';
+import type {
+  ExtensionDrawerTabSlot,
+  ExtensionTopBarWidgetSlot,
+} from '@/app/extension-wiring';
 import { SolidBrandMark } from '@/core/components/SolidBrandMark';
 import { BRAND_CONFIG } from '@/core/config/brand';
 import { translate } from '@/core/i18n';
@@ -44,10 +48,15 @@ import { useShellStore } from '@/core/state/shell-store';
 
 export interface TitleBarProps {
   topBarWidgets: readonly ExtensionTopBarWidgetSlot[];
+  drawerTabs?: readonly ExtensionDrawerTabSlot[];
   activeExtensionCount: number;
 }
 
-export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps) {
+export function TitleBar({
+  topBarWidgets,
+  drawerTabs = [],
+  activeExtensionCount,
+}: TitleBarProps) {
   const navigate = useNavigate();
   const platform = useShellStore((s) => s.platform);
   const runtimeMode = useShellStore((s) => s.runtimeMode);
@@ -59,6 +68,9 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
   const authStatus = useShellStore((s) => s.authStatus);
   const currentUser = useShellStore((s) => s.currentUser);
   const pinEnabled = useShellStore((s) => s.pinEnabled);
+  const extensionBadges = useShellStore((s) => s.extensionBadges);
+  const drawerOpen = useShellStore((s) => s.drawerOpen);
+  const toggleDrawer = useShellStore((s) => s.toggleDrawer);
   const setProfileModalOpen = useShellStore((s) => s.setProfileModalOpen);
   const lockNow = useShellStore((s) => s.lockNow);
   const logout = useShellStore((s) => s.logout);
@@ -73,6 +85,10 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
   const isMac = platform === 'macos';
   const showWindowControls = !isMac && runtimeMode === 'tauri';
   const [capturing, setCapturing] = useState(false);
+  const drawerActiveCount = drawerTabs.reduce(
+    (sum, tab) => sum + Math.max(0, extensionBadges[tab.badgeKey ?? tab.extensionId] ?? 0),
+    0,
+  );
 
   const handleStartCapture = async () => {
     if (capturing) return;
@@ -243,6 +259,32 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
               return <WidgetComp key={widget.id} />;
             })
           : null}
+
+        {isSignedIn && drawerTabs.length > 0 ? (
+          <button
+            type="button"
+            data-testid="titlebar-drawer-toggle"
+            aria-label="打开或关闭传输与任务抽屉"
+            aria-expanded={drawerOpen}
+            title={drawerTabs.length === 1 ? drawerTabs[0]!.title : '传输与任务抽屉'}
+            onClick={() => toggleDrawer(drawerTabs[0]?.id ?? null)}
+            className={`relative inline-flex h-6 cursor-pointer items-center gap-1 rounded-[4px] px-1.5 text-[11px] font-medium transition-colors ${
+              drawerOpen
+                ? 'bg-brand-soft text-brand'
+                : 'text-ink-secondary hover:bg-subtle hover:text-brand'
+            }`}
+          >
+            <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+            {drawerActiveCount > 0 ? (
+              <span
+                data-testid="titlebar-drawer-badge"
+                className="rounded-full bg-brand px-1.5 py-0.2 font-mono text-[10px] font-semibold text-brand-ink tabular-nums"
+              >
+                {drawerActiveCount > 99 ? '99+' : drawerActiveCount}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
 
         {isSignedIn && currentUser ? (
           <div className="flex items-center gap-1 pl-1">

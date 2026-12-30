@@ -27,6 +27,7 @@ const FENCE_TARGETS = [
   { relPath: 'src/app/extension-wiring.ts', commentPrefix: '//' },
   { relPath: 'src-tauri/Cargo.toml', commentPrefix: '#' },
   { relPath: 'src-tauri/src/modules/mod.rs', commentPrefix: '//' },
+  { relPath: 'src-tauri/src/lib.rs', commentPrefix: '//' },
 ];
 
 const BANNED_PACKAGES = [
@@ -51,19 +52,34 @@ function checkExtensionFences() {
       continue;
     }
     const content = readFileSync(absPath, 'utf8');
+    const lines = content.split(/\r?\n/);
     for (const id of EXTENSION_FENCE_IDS) {
       const startToken = `${target.commentPrefix} === EXT:${id}:START ===`;
       const endToken = `${target.commentPrefix} === EXT:${id}:END ===`;
-      const startCount = content.split(startToken).length - 1;
-      const endCount = content.split(endToken).length - 1;
-      if (startCount !== 1 || endCount !== 1) {
-        errors.push(
-          `${target.relPath} 中围栏 EXT:${id} 成对校验失败（START=${startCount}, END=${endCount}）`,
-        );
-        continue;
+      let depth = 0;
+      let pairCount = 0;
+      let malformed = false;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed === startToken) {
+          if (depth !== 0) {
+            malformed = true;
+            break;
+          }
+          depth = 1;
+        } else if (trimmed === endToken) {
+          if (depth !== 1) {
+            malformed = true;
+            break;
+          }
+          depth = 0;
+          pairCount += 1;
+        }
       }
-      if (content.indexOf(startToken) > content.indexOf(endToken)) {
-        errors.push(`${target.relPath} 中围栏 EXT:${id} 起止顺序颠倒`);
+      if (malformed || depth !== 0 || pairCount < 1) {
+        errors.push(
+          `${target.relPath} 中围栏 EXT:${id} 成对顺序校验失败（pairs=${pairCount}, unclosedDepth=${depth}）`,
+        );
       }
     }
   }

@@ -45,3 +45,9 @@ pub const EVENT_CLIPBOARD_CHANGED: &str = "solid://clipboard-changed";
 
 /// 跨窗口/托盘/热键主窗路由跳转广播事件名
 pub const EVENT_NAVIGATE: &str = "solid://navigate";
+
+/// 跨窗口扩展角标计数与托盘轻量摘要广播事件名（Rust `ExtensionRuntimeHub` 单一真源）
+pub const EVENT_EXT_BADGES_CHANGED: &str = "solid://ext-badges-changed";
+
+/// 唤起主工作台右侧统一「传输与任务抽屉」并聚焦目标页签广播事件名
+pub const EVENT_DRAWER_OPEN: &str = "solid://drawer-open";

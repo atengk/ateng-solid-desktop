@@ -24,10 +24,12 @@ import {
   startScreenCapture,
   toggleSpotlightWindow,
   useTauriEvent,
+  type ExtensionHubSnapshot,
   type ShellSnapshot,
 } from '@/bridge';
 import { SolidBrandMark } from '@/core/components/SolidBrandMark';
 import { BRAND_CONFIG } from '@/core/config/brand';
+import { dispatchBizUrl } from '@/core/routing/biz-url';
 import { useShellStore } from '@/core/state/shell-store';
 
 /**
@@ -49,23 +51,37 @@ export function TrayPopoverView({ trayFeeds }: TrayPopoverViewProps) {
   const currentUser = useShellStore((s) => s.currentUser);
   const profiles = useShellStore((s) => s.profiles);
   const activeProfileId = useShellStore((s) => s.activeProfileId);
+  const enabledExtensions = useShellStore((s) => s.enabledExtensions);
+  const extensionBadges = useShellStore((s) => s.extensionBadges);
+  const extensionTrayFeeds = useShellStore((s) => s.extensionTrayFeeds);
   const pinEnabled = useShellStore((s) => s.pinEnabled);
   const pinLocked = useShellStore((s) => s.pinLocked);
   const hydrateFromHost = useShellStore((s) => s.hydrateFromHost);
+  const hydrateExtensionHub = useShellStore((s) => s.hydrateExtensionHub);
   const applyHostSnapshot = useShellStore((s) => s.applyHostSnapshot);
+  const applyExtensionHubSnapshot = useShellStore((s) => s.applyExtensionHubSnapshot);
   const lockNow = useShellStore((s) => s.lockNow);
 
   useEffect(() => {
-    void hydrateFromHost();
-  }, [hydrateFromHost]);
+    void hydrateFromHost().then(() => hydrateExtensionHub());
+  }, [hydrateFromHost, hydrateExtensionHub]);
 
   useTauriEvent<ShellSnapshot>(SOLID_EVENTS.STATE_CHANGED, (snapshot) => {
     applyHostSnapshot(snapshot);
   });
 
+  useTauriEvent<ExtensionHubSnapshot>(SOLID_EVENTS.EXT_BADGES_CHANGED, (hubSnapshot) => {
+    applyExtensionHubSnapshot(hubSnapshot);
+  });
+
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
   const isSignedIn = authStatus === 'authenticated' || authStatus === 'offline';
-  const totalUnread = trayFeeds.reduce((sum, feed) => sum + Math.max(0, feed.getBadgeCount()), 0);
+  const totalUnread = trayFeeds.reduce((sum, feed) => {
+    const hubCount = extensionBadges[feed.badgeKey ?? feed.extensionId] ?? 0;
+    const count = hubCount > 0 ? hubCount : Math.max(0, feed.getBadgeCount());
+    return sum + count;
+  }, 0);
+  const hubFeedItems = trayFeeds.flatMap((feed) => extensionTrayFeeds[feed.extensionId] ?? []);
 
   if (pinLocked) {
     return (
@@ -244,6 +260,37 @@ export function TrayPopoverView({ trayFeeds }: TrayPopoverViewProps) {
               </span>
             </div>
             <div className="flex flex-col gap-1">
+              {hubFeedItems.map((item) => (
+                <button
+                  key={`${item.extensionId}-${item.id}`}
+                  type="button"
+                  data-testid={`tray-hub-feed-${item.id}`}
+                  onClick={() => {
+                    if (item.bizUrl) {
+                      const webBase =
+                        activeProfile?.webAdminUrl || BRAND_CONFIG.defaultWebAdminUrl || '';
+                      void dispatchBizUrl(item.bizUrl, {
+                        activeExtensionIds: enabledExtensions,
+                        webAdminUrl: webBase,
+                      })
+                        .then(() => hideTrayPopoverWindow())
+                        .catch((err) => {
+                          toast.error(err instanceof Error ? err.message : String(err));
+                        });
+                    } else {
+                      void focusMainWindow('/main/home');
+                    }
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-[11px] text-ink transition-colors hover:bg-subtle"
+                >
+                  <span className="truncate">{item.title}</span>
+                  {item.badge ? (
+                    <span className="shrink-0 rounded bg-brand-soft px-1 py-0.2 text-[10px] text-brand">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
               {trayFeeds.map((feed) => {
                 const FeedComp = feed.component;
                 return FeedComp ? <FeedComp key={feed.id} /> : null;

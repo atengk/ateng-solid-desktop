@@ -2,7 +2,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { Toaster } from 'sonner';
-import { resolveActiveExtensions } from '@/app/extension-wiring';
+import {
+  REGISTERED_EXTENSION_SLICES,
+  resolveActiveExtensions,
+} from '@/app/extension-wiring';
 import { MainWindowShell } from '@/core/shell/MainWindowShell';
 import { useShellStore } from '@/core/state/shell-store';
 import { CaptureOverlayView } from '@/core/views/CaptureOverlayView';
@@ -43,11 +46,13 @@ export function App() {
   );
 
   const enabledExtensions = useShellStore((s) => s.enabledExtensions);
+  const userPermissions = useShellStore((s) => s.userPermissions);
   const effectiveTheme = useShellStore((s) => s.effectiveTheme);
 
   const wiring = useMemo(
-    () => resolveActiveExtensions(enabledExtensions),
-    [enabledExtensions],
+    () =>
+      resolveActiveExtensions(enabledExtensions, REGISTERED_EXTENSION_SLICES, userPermissions),
+    [enabledExtensions, userPermissions],
   );
 
   return (

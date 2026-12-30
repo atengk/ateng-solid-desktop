@@ -6,8 +6,10 @@ import type { ComponentType } from 'react';
  * 架构不变量：
  * 1. 全部 7 项桌面扩展（desktop / workspace / notice / workflow / file / document / task-center）
  *    之间零横向依赖，仅在本文件通过 `// === EXT:<ID>:START/END ===` 围栏单点装配；
- * 2. 每个槽位均受「编译期围栏注册」与「运行态 `enabledExtensions`」双重门控；
- * 3. 纯内核运行态零假占位页，未启用或已裁剪扩展不会渲染任何空路由或死入口。
+ * 2. 每个槽位均受「编译期围栏注册 × 运行态 `enabledExtensions` × 可选 `requiredPermissions`（支持 `*:*:*`）」
+ *    三重门控，普通员工无权访问 `ext-workflow` / `ext-document` 等受限能力时自动隐藏不爆 `403`；
+ * 3. `drawerTabs` 面向 Core 统一右侧「传输与任务抽屉」宿主槽，双开切 Tab、单开直出、双裁隐藏；
+ * 4. 纯内核运行态零假占位页，未启用或已裁剪扩展不会渲染任何空路由或死入口。
  *
  * @author Ateng
  * @since 2026-12-30
@@ -25,8 +27,17 @@ export const DESKTOP_EXTENSION_IDS = [
 
 export type DesktopExtensionId = (typeof DESKTOP_EXTENSION_IDS)[number];
 
+/** RBAC 权限校验模式：默认 `any`（命中任一即放行），可选 `all`（须全命中） */
+export type ExtensionPermissionMode = 'any' | 'all';
+
+/** 槽位可选权限门控声明 */
+export interface ExtensionPermissionGate {
+  requiredPermissions?: readonly string[];
+  permissionMode?: ExtensionPermissionMode;
+}
+
 /** 槽位 1：左侧 64px 主导航轨扩展入口 */
-export interface ExtensionNavSlot {
+export interface ExtensionNavSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   path: string;
@@ -35,11 +46,13 @@ export interface ExtensionNavSlot {
   order: number;
   iconName: string;
   component: ComponentType;
+  /** 绑定 Rust `ExtensionRuntimeHub` 跨窗口角标键（默认回退 `extensionId`） */
+  badgeKey?: string;
   badgeCount?: () => number;
 }
 
 /** 槽位 2：今日聚焦首页聚合卡片 */
-export interface ExtensionFocusCardSlot {
+export interface ExtensionFocusCardSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   order: number;
@@ -56,7 +69,7 @@ export interface ExtensionSpotlightItem {
   onSelect: () => void | Promise<void>;
 }
 
-export interface ExtensionSpotlightProviderSlot {
+export interface ExtensionSpotlightProviderSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   order: number;
@@ -64,21 +77,34 @@ export interface ExtensionSpotlightProviderSlot {
 }
 
 /** 槽位 4：系统托盘未读计数与最近动态 */
-export interface ExtensionTrayFeedSlot {
+export interface ExtensionTrayFeedSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   order: number;
+  /** 绑定 Rust `ExtensionRuntimeHub` 跨窗口角标键（默认回退 `extensionId`） */
+  badgeKey?: string;
   getBadgeCount: () => number;
   component?: ComponentType;
 }
 
-/** 槽位 5：顶栏微标（如更新胶囊、免打扰状态）与右侧滑出抽屉（如传输与任务中心） */
-export interface ExtensionTopBarWidgetSlot {
+/** 槽位 5A：顶栏微标（如更新胶囊、免打扰状态）与旧式独立抽屉挂件 */
+export interface ExtensionTopBarWidgetSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   order: number;
   placement: 'topbar' | 'drawer';
   component: ComponentType;
+}
+
+/** 槽位 5B：Core 统一右侧「传输与任务抽屉」结构化页签槽（实现 ext-file / ext-task-center 零横向导入） */
+export interface ExtensionDrawerTabSlot extends ExtensionPermissionGate {
+  id: string;
+  extensionId: DesktopExtensionId;
+  title: string;
+  order: number;
+  /** 绑定 Rust `ExtensionRuntimeHub` 跨窗口进行中计数键（默认回退 `extensionId`） */
+  badgeKey?: string;
+  component: ComponentType<{ focusId?: string | null }>;
 }
 
 /** 槽位 6：全局截屏标注覆盖窗底部扩展动作（如 ext-file 一键快传并复制外链） */
@@ -88,7 +114,7 @@ export interface CaptureActionPayload {
   height: number;
 }
 
-export interface ExtensionCaptureActionSlot {
+export interface ExtensionCaptureActionSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   label: string;
@@ -97,7 +123,7 @@ export interface ExtensionCaptureActionSlot {
 }
 
 /** 槽位 7：设置页扩展分组面板 */
-export interface ExtensionSettingsSectionSlot {
+export interface ExtensionSettingsSectionSlot extends ExtensionPermissionGate {
   id: string;
   extensionId: DesktopExtensionId;
   title: string;
@@ -113,20 +139,21 @@ export interface ExtensionLifecycleHookSlot {
   onSessionCleared?: () => Promise<void> | void;
 }
 
-/** 单个桌面扩展切片的完整声明式清单（全部 8 类槽位均可选） */
-export interface DesktopExtensionSlice {
+/** 单个桌面扩展切片的完整声明式清单（全部槽位均可选） */
+export interface DesktopExtensionSlice extends ExtensionPermissionGate {
   readonly id: DesktopExtensionId;
   readonly navItems?: readonly ExtensionNavSlot[];
   readonly focusCards?: readonly ExtensionFocusCardSlot[];
   readonly spotlightProviders?: readonly ExtensionSpotlightProviderSlot[];
   readonly trayFeeds?: readonly ExtensionTrayFeedSlot[];
   readonly topBarWidgets?: readonly ExtensionTopBarWidgetSlot[];
+  readonly drawerTabs?: readonly ExtensionDrawerTabSlot[];
   readonly captureActions?: readonly ExtensionCaptureActionSlot[];
   readonly settingsSections?: readonly ExtensionSettingsSectionSlot[];
   readonly lifecycleHooks?: readonly ExtensionLifecycleHookSlot[];
 }
 
-/** 经过双重门控解析后的运行期生效扩展视图 */
+/** 经过三重门控解析后的运行期生效扩展视图 */
 export interface ResolvedExtensionWiring {
   readonly activeExtensionIds: readonly DesktopExtensionId[];
   readonly navItems: readonly ExtensionNavSlot[];
@@ -135,6 +162,7 @@ export interface ResolvedExtensionWiring {
   readonly trayFeeds: readonly ExtensionTrayFeedSlot[];
   readonly topBarWidgets: readonly ExtensionTopBarWidgetSlot[];
   readonly drawerWidgets: readonly ExtensionTopBarWidgetSlot[];
+  readonly drawerTabs: readonly ExtensionDrawerTabSlot[];
   readonly captureActions: readonly ExtensionCaptureActionSlot[];
   readonly settingsSections: readonly ExtensionSettingsSectionSlot[];
   readonly lifecycleHooks: readonly ExtensionLifecycleHookSlot[];
@@ -142,7 +170,7 @@ export interface ResolvedExtensionWiring {
 
 /**
  * 编译期静态注册的桌面扩展切片列表。
- * Spec 13C 纯内核底盘期为空数组；Spec 13D 装配各扩展切片时严密落入对应 `EXT:<ID>` 围栏内。
+ * Spec 13D 各扩展切片装配时严密落入对应 `EXT:<ID>` 围栏内。
  */
 export const REGISTERED_EXTENSION_SLICES: readonly DesktopExtensionSlice[] = [
   // === EXT:DESKTOP:START ===
@@ -166,28 +194,80 @@ function byOrder<T extends { order: number }>(a: T, b: T): number {
 }
 
 /**
- * 将「编译期注册切片」与「后端运行态 `enabledExtensions`」取交集并按序归并 8 类槽位。
- * 纯函数设计，便于单元测试注入模拟切片验真 `0 ⇄ 7` 扩展任意组合动态收敛。
+ * 校验当前登录员工权限集合是否满足槽位声明的 `requiredPermissions`（支持 `*:*:*` 超管通配符）。
+ */
+export function hasRequiredPermissions(
+  userPermissions: readonly string[],
+  requiredPermissions?: readonly string[],
+  mode: ExtensionPermissionMode = 'any',
+): boolean {
+  if (!requiredPermissions || requiredPermissions.length === 0) {
+    return true;
+  }
+  if (userPermissions.includes('*:*:*')) {
+    return true;
+  }
+  const owned = new Set(userPermissions);
+  if (mode === 'all') {
+    return requiredPermissions.every((perm) => owned.has(perm));
+  }
+  return requiredPermissions.some((perm) => owned.has(perm));
+}
+
+function allowSlot(
+  gate: ExtensionPermissionGate,
+  userPermissions: readonly string[],
+): boolean {
+  return hasRequiredPermissions(userPermissions, gate.requiredPermissions, gate.permissionMode);
+}
+
+/**
+ * 将「编译期注册切片 × 后端运行态 `enabledExtensions` × 员工 RBAC `permissions`」三重取交集并按序归并全部槽位。
+ * 纯函数设计，便于单元测试注入模拟切片验真 `0 ⇄ 7` 扩展与细粒度权限任意组合动态收敛。
  */
 export function resolveActiveExtensions(
   enabledExtensions: readonly string[],
   slices: readonly DesktopExtensionSlice[] = REGISTERED_EXTENSION_SLICES,
+  userPermissions: readonly string[] = [],
 ): ResolvedExtensionWiring {
   const enabledSet = new Set(enabledExtensions);
-  const activeSlices = slices.filter((slice) => enabledSet.has(slice.id));
+  const activeSlices = slices.filter(
+    (slice) => enabledSet.has(slice.id) && allowSlot(slice, userPermissions),
+  );
 
-  const navItems = activeSlices.flatMap((s) => s.navItems ?? []).sort(byOrder);
-  const focusCards = activeSlices.flatMap((s) => s.focusCards ?? []).sort(byOrder);
+  const navItems = activeSlices
+    .flatMap((s) => s.navItems ?? [])
+    .filter((slot) => allowSlot(slot, userPermissions))
+    .sort(byOrder);
+  const focusCards = activeSlices
+    .flatMap((s) => s.focusCards ?? [])
+    .filter((slot) => allowSlot(slot, userPermissions))
+    .sort(byOrder);
   const spotlightProviders = activeSlices
     .flatMap((s) => s.spotlightProviders ?? [])
+    .filter((slot) => allowSlot(slot, userPermissions))
     .sort(byOrder);
-  const trayFeeds = activeSlices.flatMap((s) => s.trayFeeds ?? []).sort(byOrder);
-  const allTopWidgets = activeSlices.flatMap((s) => s.topBarWidgets ?? []).sort(byOrder);
+  const trayFeeds = activeSlices
+    .flatMap((s) => s.trayFeeds ?? [])
+    .filter((slot) => allowSlot(slot, userPermissions))
+    .sort(byOrder);
+  const allTopWidgets = activeSlices
+    .flatMap((s) => s.topBarWidgets ?? [])
+    .filter((slot) => allowSlot(slot, userPermissions))
+    .sort(byOrder);
   const topBarWidgets = allTopWidgets.filter((w) => w.placement === 'topbar');
   const drawerWidgets = allTopWidgets.filter((w) => w.placement === 'drawer');
-  const captureActions = activeSlices.flatMap((s) => s.captureActions ?? []).sort(byOrder);
+  const drawerTabs = activeSlices
+    .flatMap((s) => s.drawerTabs ?? [])
+    .filter((slot) => allowSlot(slot, userPermissions))
+    .sort(byOrder);
+  const captureActions = activeSlices
+    .flatMap((s) => s.captureActions ?? [])
+    .filter((slot) => allowSlot(slot, userPermissions))
+    .sort(byOrder);
   const settingsSections = activeSlices
     .flatMap((s) => s.settingsSections ?? [])
+    .filter((slot) => allowSlot(slot, userPermissions))
     .sort(byOrder);
   const lifecycleHooks = activeSlices.flatMap((s) => s.lifecycleHooks ?? []);
 
@@ -199,6 +279,7 @@ export function resolveActiveExtensions(
     trayFeeds,
     topBarWidgets,
     drawerWidgets,
+    drawerTabs,
     captureActions,
     settingsSections,
     lifecycleHooks,

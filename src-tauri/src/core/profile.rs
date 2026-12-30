@@ -44,6 +44,16 @@ pub struct AdminProfileSnapshot {
     pub cached_at: i64,
 }
 
+/// 最近在该连接配置下登记认证过的身份索引（不随 `401`/登出清空，供 `ext-desktop` 冷启动 `401` 定位三维防伪凭据）
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LastBoundIdentity {
+    pub owner_tenant_id: String,
+    pub user_id: String,
+    #[serde(default)]
+    pub recorded_at: i64,
+}
+
 /// 单套命名服务端连接配置
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -59,6 +69,8 @@ pub struct ConnectionProfile {
     pub allow_insecure_http: bool,
     #[serde(default)]
     pub last_login_summary: Option<AdminProfileSnapshot>,
+    #[serde(default)]
+    pub last_bound_identity: Option<LastBoundIdentity>,
 }
 
 /// 新增或编辑连接配置的前端输入载荷
@@ -166,6 +178,7 @@ pub fn build_default_dev_profile() -> ConnectionProfile {
         default_tenant_code: None,
         allow_insecure_http: true,
         last_login_summary: None,
+        last_bound_identity: None,
     }
 }
 
@@ -218,6 +231,7 @@ impl ProfileRegistryData {
                 existing.allow_insecure_http = input.allow_insecure_http;
                 if base_changed {
                     existing.last_login_summary = None;
+                    existing.last_bound_identity = None;
                 }
                 return Ok(existing.clone());
             }
@@ -231,6 +245,7 @@ impl ProfileRegistryData {
             default_tenant_code,
             allow_insecure_http: input.allow_insecure_http,
             last_login_summary: None,
+            last_bound_identity: None,
         };
         if self.active_profile_id.is_none() {
             self.active_profile_id = Some(created.id.clone());

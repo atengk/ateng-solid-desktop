@@ -131,10 +131,20 @@ impl ScopedLocalVault {
     }
 }
 
+/// 供可选扩展模块声明自有 SQLite Schema 的命名空间迁移定义（核心隔离库零反向依赖）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtensionMigration {
+    pub ext_id: &'static str,
+    pub version: i64,
+    pub name: &'static str,
+    pub sql: &'static str,
+}
+
 /// 进程级隔离库管理器：确保任意时刻仅打开当前激活登录态对应的单一隔离库
 pub struct VaultManager {
     base_dir: PathBuf,
     active: Mutex<Option<ScopedLocalVault>>,
+    extension_migrations: Mutex<Vec<ExtensionMigration>>,
 }
 
 impl VaultManager {
@@ -143,23 +153,64 @@ impl VaultManager {
         Self {
             base_dir,
             active: Mutex::new(None),
+            extension_migrations: Mutex::new(Vec::new()),
         }
+    }
+
+    /// 注册可选扩展模块的命名空间 SQLite 迁移；若隔离库已处于激活态则立即幂等补执行
+    pub fn register_extension_migration(
+        &self,
+        migration: ExtensionMigration,
+    ) -> Result<(), String> {
+        {
+            let mut reg = self
+                .extension_migrations
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let exists = reg
+                .iter()
+                .any(|m| m.ext_id == migration.ext_id && m.version == migration.version);
+            if !exists {
+                reg.push(migration);
+                reg.sort_by(|a, b| {
+                    a.ext_id
+                        .cmp(b.ext_id)
+                        .then_with(|| a.version.cmp(&b.version))
+                });
+            }
+        }
+        let guard = self
+            .active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(vault) = guard.as_ref() {
+            apply_extension_migrations(vault.connection(), &[migration])?;
+        }
+        Ok(())
     }
 
     /// 切换并打开目标三元组对应的隔离库（若已是同一三元组则直接复用）
     pub fn activate(&self, scope: VaultScope) -> Result<PathBuf, String> {
+        let pending_ext_migrations = self
+            .extension_migrations
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+
         let mut guard = self
             .active
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(current) = guard.as_ref() {
             if current.scope == scope {
+                apply_extension_migrations(current.connection(), &pending_ext_migrations)?;
                 return Ok(current.root_dir.clone());
             }
         }
         // 先关闭并释放旧库句柄再打开新库
         *guard = None;
         let vault = ScopedLocalVault::open(&self.base_dir, scope)?;
+        apply_extension_migrations(vault.connection(), &pending_ext_migrations)?;
         let root_dir = vault.root_dir.clone();
         *guard = Some(vault);
         Ok(root_dir)
@@ -335,7 +386,85 @@ fn run_migrations(conn: &Connection) -> Result<(), String> {
         .map_err(|err| format!("登记迁移版本 002 失败: {err}"))?;
     }
 
+    let applied_v3: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM vault_migrations WHERE version = 3",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|err| format!("查询迁移版本 003 失败: {err}"))?;
+
+    if applied_v3 == 0 {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS vault_ext_migrations (
+                ext_id     TEXT NOT NULL,
+                version    INTEGER NOT NULL,
+                name       TEXT NOT NULL,
+                applied_at INTEGER NOT NULL,
+                PRIMARY KEY (ext_id, version)
+            );",
+        )
+        .map_err(|err| format!("执行隔离库迁移 003（扩展命名空间迁移登记表）失败: {err}"))?;
+
+        conn.execute(
+            "INSERT INTO vault_migrations (version, name, applied_at) VALUES (3, ?1, ?2)",
+            rusqlite::params!["003_extension_migrations_registry", unix_epoch_secs()],
+        )
+        .map_err(|err| format!("登记迁移版本 003 失败: {err}"))?;
+    }
+
     Ok(())
+}
+
+/// 幂等执行各可选扩展注册的命名空间 SQLite 迁移，返回本次实际新执行的迁移数量
+pub fn apply_extension_migrations(
+    conn: &Connection,
+    migrations: &[ExtensionMigration],
+) -> Result<usize, String> {
+    let mut applied = 0usize;
+    for migration in migrations {
+        let already: i64 = conn
+            .query_row(
+                "SELECT COUNT(1) FROM vault_ext_migrations WHERE ext_id = ?1 AND version = ?2",
+                rusqlite::params![migration.ext_id, migration.version],
+                |row| row.get(0),
+            )
+            .map_err(|err| {
+                format!(
+                    "查询扩展迁移状态失败 ({} v{}): {err}",
+                    migration.ext_id, migration.version
+                )
+            })?;
+        if already > 0 {
+            continue;
+        }
+
+        conn.execute_batch(migration.sql).map_err(|err| {
+            format!(
+                "执行扩展迁移失败 ({} v{} {}): {err}",
+                migration.ext_id, migration.version, migration.name
+            )
+        })?;
+
+        conn.execute(
+            "INSERT INTO vault_ext_migrations (ext_id, version, name, applied_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![
+                migration.ext_id,
+                migration.version,
+                migration.name,
+                unix_epoch_secs()
+            ],
+        )
+        .map_err(|err| {
+            format!(
+                "登记扩展迁移记录失败 ({} v{}): {err}",
+                migration.ext_id, migration.version
+            )
+        })?;
+        applied += 1;
+    }
+    Ok(applied)
 }
 
 #[cfg(test)]
@@ -415,5 +544,92 @@ mod tests {
         assert!(shredded);
         assert!(!root_dir.exists());
         assert_eq!(manager.active_scope(), None);
+    }
+
+    #[test]
+    fn namespaced_extension_migrations_run_idempotently_and_isolate_across_scopes() {
+        let dir = tempdir().expect("create temp dir");
+        let manager = VaultManager::new(dir.path().to_path_buf());
+
+        manager
+            .register_extension_migration(ExtensionMigration {
+                ext_id: "workspace",
+                version: 1,
+                name: "001_ws_test",
+                sql: "CREATE TABLE ws_test_notes (id TEXT PRIMARY KEY, title TEXT NOT NULL);",
+            })
+            .expect("register workspace migration");
+        manager
+            .register_extension_migration(ExtensionMigration {
+                ext_id: "file",
+                version: 1,
+                name: "001_file_test",
+                sql: "CREATE TABLE file_test_queue (id TEXT PRIMARY KEY, path TEXT NOT NULL);",
+            })
+            .expect("register file migration");
+
+        let scope_a = VaultScope {
+            profile_id: "prod".into(),
+            owner_tenant_id: "10".into(),
+            user_id: "u1".into(),
+        };
+        let scope_b = VaultScope {
+            profile_id: "prod".into(),
+            owner_tenant_id: "10".into(),
+            user_id: "u2".into(),
+        };
+
+        manager.activate(scope_a.clone()).expect("activate scope a");
+        manager
+            .with_active(|vault| {
+                vault
+                    .connection()
+                    .execute(
+                        "INSERT INTO ws_test_notes (id, title) VALUES ('n1', '账号一私有便签')",
+                        [],
+                    )
+                    .map_err(|e| e.to_string())?;
+                let reg_count: i64 = vault
+                    .connection()
+                    .query_row("SELECT COUNT(1) FROM vault_ext_migrations", [], |r| {
+                        r.get(0)
+                    })
+                    .map_err(|e| e.to_string())?;
+                assert_eq!(reg_count, 2);
+                Ok(())
+            })
+            .expect("write scope a");
+
+        // 切至同机另一账号隔离库：迁移独立执行且数据完全隔离
+        manager.activate(scope_b.clone()).expect("activate scope b");
+        manager
+            .with_active(|vault| {
+                let note_count: i64 = vault
+                    .connection()
+                    .query_row("SELECT COUNT(1) FROM ws_test_notes", [], |r| r.get(0))
+                    .map_err(|e| e.to_string())?;
+                assert_eq!(note_count, 0);
+                Ok(())
+            })
+            .expect("verify scope b empty");
+
+        // 切回账号一重开：已执行过的迁移不重复建表，原数据完整保留
+        manager.activate(scope_a.clone()).expect("re-activate a");
+        manager
+            .with_active(|vault| {
+                let title: String = vault
+                    .connection()
+                    .query_row("SELECT title FROM ws_test_notes WHERE id = 'n1'", [], |r| {
+                        r.get(0)
+                    })
+                    .map_err(|e| e.to_string())?;
+                assert_eq!(title, "账号一私有便签");
+                Ok(())
+            })
+            .expect("verify scope a persisted");
+
+        // 粉碎账号一不波及账号二
+        assert!(manager.shred_vault(&scope_a).expect("shred a"));
+        assert!(scope_b.resolve_dir(dir.path()).exists());
     }
 }

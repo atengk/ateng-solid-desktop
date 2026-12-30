@@ -25,6 +25,7 @@ export function NavRail({ extensionNavItems }: NavRailProps) {
   const locale = useShellStore((s) => s.effectiveLocale);
   const profiles = useShellStore((s) => s.profiles);
   const activeProfileId = useShellStore((s) => s.activeProfileId);
+  const extensionBadges = useShellStore((s) => s.extensionBadges);
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
 
@@ -65,7 +66,8 @@ export function NavRail({ extensionNavItems }: NavRailProps) {
         </NavLink>
 
         {extensionNavItems.map((item) => {
-          const badge = item.badgeCount?.() ?? 0;
+          const hubBadge = extensionBadges[item.badgeKey ?? item.extensionId] ?? 0;
+          const badge = hubBadge > 0 ? hubBadge : (item.badgeCount?.() ?? 0);
           return (
             <NavLink
               key={item.id}
@@ -83,7 +85,10 @@ export function NavRail({ extensionNavItems }: NavRailProps) {
               <Puzzle className="h-[17px] w-[17px]" />
               <span className="max-w-[52px] truncate">{item.label}</span>
               {badge > 0 && (
-                <span className="absolute top-1 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-brand-ink tabular-nums">
+                <span
+                  data-testid={`nav-badge-ext-${item.extensionId}`}
+                  className="absolute top-1 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-brand-ink tabular-nums"
+                >
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}

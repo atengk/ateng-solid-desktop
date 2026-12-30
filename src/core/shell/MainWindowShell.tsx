@@ -9,6 +9,8 @@ import {
   startScreenCapture,
   toggleSpotlightWindow,
   useTauriEvent,
+  type DrawerOpenPayload,
+  type ExtensionHubSnapshot,
   type ShellSnapshot,
 } from '@/bridge';
 import type { ResolvedExtensionWiring } from '@/app/extension-wiring';
@@ -22,6 +24,7 @@ import { Button } from '@/core/ui/Button';
 import { LoginView } from '@/core/views/LoginView';
 import { NavRail } from './NavRail';
 import { TitleBar } from './TitleBar';
+import { TransferTaskDrawer } from './TransferTaskDrawer';
 
 /**
  * 主工作台窗口布局壳：
@@ -51,7 +54,10 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
   const profileModalOpen = useShellStore((s) => s.profileModalOpen);
   const pendingRecoveryCodes = useShellStore((s) => s.pendingRecoveryCodes);
   const hydrateFromHost = useShellStore((s) => s.hydrateFromHost);
+  const hydrateExtensionHub = useShellStore((s) => s.hydrateExtensionHub);
   const applyHostSnapshot = useShellStore((s) => s.applyHostSnapshot);
+  const applyExtensionHubSnapshot = useShellStore((s) => s.applyExtensionHubSnapshot);
+  const openDrawer = useShellStore((s) => s.openDrawer);
   const syncSystemPrefersDark = useShellStore((s) => s.syncSystemPrefersDark);
   const setProfileModalOpen = useShellStore((s) => s.setProfileModalOpen);
   const retryOnlineHydration = useShellStore((s) => s.retryOnlineHydration);
@@ -65,11 +71,13 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
 
   useEffect(() => {
     let active = true;
-    void hydrateFromHost().finally(() => {
-      if (active) {
-        void showMainWindow();
-      }
-    });
+    void hydrateFromHost()
+      .then(() => hydrateExtensionHub())
+      .finally(() => {
+        if (active) {
+          void showMainWindow();
+        }
+      });
     const disposeMedia = subscribeSystemThemeChange((prefersDark) => {
       syncSystemPrefersDark(prefersDark);
     });
@@ -77,10 +85,18 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
       active = false;
       disposeMedia();
     };
-  }, [hydrateFromHost, syncSystemPrefersDark]);
+  }, [hydrateFromHost, hydrateExtensionHub, syncSystemPrefersDark]);
 
   useTauriEvent<ShellSnapshot>(SOLID_EVENTS.STATE_CHANGED, (snapshot) => {
     applyHostSnapshot(snapshot);
+  });
+
+  useTauriEvent<ExtensionHubSnapshot>(SOLID_EVENTS.EXT_BADGES_CHANGED, (hubSnapshot) => {
+    applyExtensionHubSnapshot(hubSnapshot);
+  });
+
+  useTauriEvent<DrawerOpenPayload>(SOLID_EVENTS.DRAWER_OPEN, (payload) => {
+    openDrawer(payload?.tabId ?? null, payload?.focusId ?? null);
   });
 
   useTauriEvent<{ profileId?: string }>(SOLID_EVENTS.SESSION_EXPIRED, () => {
@@ -207,6 +223,7 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink-regular">
       <TitleBar
         topBarWidgets={wiring.topBarWidgets}
+        drawerTabs={wiring.drawerTabs}
         activeExtensionCount={wiring.activeExtensionIds.length}
       />
 
@@ -260,6 +277,7 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
             const DrawerComp = drawer.component;
             return <DrawerComp key={drawer.id} />;
           })}
+          <TransferTaskDrawer drawerTabs={wiring.drawerTabs} />
         </div>
       ) : (
         <main className="min-h-0 flex-1 overflow-y-auto">

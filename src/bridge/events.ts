@@ -21,6 +21,10 @@ export const SOLID_EVENTS = {
   CLIPBOARD_CHANGED: 'solid://clipboard-changed',
   /** 托盘菜单、全局热键或单实例深链触发的主窗站内导航指令 */
   NAVIGATE: 'solid://navigate',
+  /** Rust 扩展状态中心跨窗口角标计数与托盘轻量摘要广播 */
+  EXT_BADGES_CHANGED: 'solid://ext-badges-changed',
+  /** 跨窗口或站内路由分发触发滑出主窗右侧统一「传输与任务抽屉」事件 */
+  DRAWER_OPEN: 'solid://drawer-open',
 } as const;
 
 export type SolidEventName = (typeof SOLID_EVENTS)[keyof typeof SOLID_EVENTS];

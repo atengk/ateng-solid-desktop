@@ -6,6 +6,7 @@ import {
   detectFallbackPlatform,
   disablePinLock,
   forgotPinReset,
+  getExtensionHubSnapshot,
   getRuntimeMode,
   getShellSnapshot,
   hydrateAdminProfile,
@@ -27,6 +28,8 @@ import {
   type AuthStatus,
   type CloseBehavior,
   type ConnectionProfile,
+  type ExtensionHubSnapshot,
+  type ExtensionTrayFeedItem,
   type HostPlatform,
   type IdleLockMinutes,
   type KeyringMode,
@@ -82,6 +85,12 @@ export interface ShellStoreState {
   authStatus: AuthStatus;
   currentUser: AdminProfileVO | null;
   enabledExtensions: string[];
+  userPermissions: string[];
+  extensionBadges: Record<string, number>;
+  extensionTrayFeeds: Record<string, ExtensionTrayFeedItem[]>;
+  drawerOpen: boolean;
+  activeDrawerTabId: string | null;
+  drawerFocusId: string | null;
   pinEnabled: boolean;
   pinLocked: boolean;
   idleLockMinutes: IdleLockMinutes;
@@ -90,7 +99,12 @@ export interface ShellStoreState {
   profileModalOpen: boolean;
 
   hydrateFromHost: () => Promise<void>;
+  hydrateExtensionHub: () => Promise<void>;
   applyHostSnapshot: (snapshot: ShellSnapshot) => void;
+  applyExtensionHubSnapshot: (snapshot: ExtensionHubSnapshot) => void;
+  openDrawer: (tabId?: string | null, focusId?: string | null) => void;
+  closeDrawer: () => void;
+  toggleDrawer: (defaultTabId?: string | null) => void;
   updateThemeMode: (mode: ThemeMode) => Promise<void>;
   updateLocaleMode: (mode: LocaleMode) => Promise<void>;
   updateCloseBehavior: (behavior: CloseBehavior) => Promise<void>;
@@ -99,6 +113,7 @@ export interface ShellStoreState {
   syncSystemPrefersDark: (prefersDark: boolean) => void;
   setIsMaximized: (maximized: boolean) => void;
   setEnabledExtensions: (extensions: string[]) => void;
+  setUserPermissions: (permissions: string[]) => void;
   setProfileModalOpen: (open: boolean) => void;
   refreshProfiles: () => Promise<void>;
   saveProfile: (input: SaveConnectionProfileInput) => Promise<void>;
@@ -144,6 +159,12 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
   authStatus: 'unauthenticated',
   currentUser: null,
   enabledExtensions: [],
+  userPermissions: [],
+  extensionBadges: {},
+  extensionTrayFeeds: {},
+  drawerOpen: false,
+  activeDrawerTabId: null,
+  drawerFocusId: null,
   pinEnabled: false,
   pinLocked: false,
   idleLockMinutes: 15,
@@ -179,6 +200,49 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
     set({ initialized: true });
   },
 
+  hydrateExtensionHub: async () => {
+    try {
+      const hub = await getExtensionHubSnapshot();
+      if (hub && typeof hub === 'object') {
+        get().applyExtensionHubSnapshot(hub);
+      }
+    } catch {
+      // ignore fallback errors
+    }
+  },
+
+  applyExtensionHubSnapshot: (snapshot) => {
+    set({
+      extensionBadges: { ...(snapshot.badges ?? {}) },
+      extensionTrayFeeds: { ...(snapshot.trayFeeds ?? {}) },
+    });
+  },
+
+  openDrawer: (tabId, focusId) => {
+    set((state) => ({
+      drawerOpen: true,
+      activeDrawerTabId: tabId !== undefined ? (tabId ?? state.activeDrawerTabId) : state.activeDrawerTabId,
+      drawerFocusId: focusId !== undefined ? focusId : null,
+    }));
+  },
+
+  closeDrawer: () => {
+    set({ drawerOpen: false, drawerFocusId: null });
+  },
+
+  toggleDrawer: (defaultTabId) => {
+    set((state) => {
+      if (state.drawerOpen) {
+        return { drawerOpen: false, drawerFocusId: null };
+      }
+      return {
+        drawerOpen: true,
+        activeDrawerTabId: state.activeDrawerTabId ?? defaultTabId ?? null,
+        drawerFocusId: null,
+      };
+    });
+  },
+
   applyHostSnapshot: (snapshot) => {
     const effectiveTheme = applyThemeToDocument(snapshot.themeMode);
     const effectiveLocale = applyLocaleToDocument(snapshot.localeMode);
@@ -211,6 +275,7 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       authStatus: nextAuthStatus,
       currentUser: nextUser,
       enabledExtensions: nextUser?.enabledExtensions ?? current.enabledExtensions,
+      userPermissions: nextUser?.permissions ?? current.userPermissions,
       pinEnabled: snapshot.pinEnabled ?? current.pinEnabled,
       pinLocked: snapshot.pinLocked ?? current.pinLocked,
       idleLockMinutes: snapshot.idleLockMinutes ?? current.idleLockMinutes,
@@ -263,6 +328,8 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
 
   setEnabledExtensions: (extensions) => set({ enabledExtensions: [...extensions] }),
 
+  setUserPermissions: (permissions) => set({ userPermissions: [...permissions] }),
+
   setProfileModalOpen: (open) => set({ profileModalOpen: open }),
 
   refreshProfiles: async () => {
@@ -297,6 +364,12 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
             authStatus: reg.activeProfileId ? 'unauthenticated' : 'unconfigured',
             currentUser: null,
             enabledExtensions: [],
+            userPermissions: [],
+            extensionBadges: {},
+            extensionTrayFeeds: {},
+            drawerOpen: false,
+            activeDrawerTabId: null,
+            drawerFocusId: null,
             pinEnabled: false,
             pinLocked: false,
           }
@@ -311,6 +384,11 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       profiles: reg.profiles,
       activeProfileId: reg.activeProfileId,
       pendingRecoveryCodes: null,
+      extensionBadges: {},
+      extensionTrayFeeds: {},
+      drawerOpen: false,
+      activeDrawerTabId: null,
+      drawerFocusId: null,
     });
     get().applyHostSnapshot(snapshot);
   },
@@ -328,6 +406,7 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       authStatus: 'authenticated',
       currentUser: user,
       enabledExtensions: user.enabledExtensions ?? [],
+      userPermissions: user.permissions ?? [],
       pendingRecoveryCodes:
         recoveryCodes && recoveryCodes.length > 0 ? [...recoveryCodes] : null,
       ...(reg ? { profiles: reg.profiles, activeProfileId: reg.activeProfileId } : {}),
@@ -345,6 +424,12 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
     set({
       currentUser: null,
       enabledExtensions: [],
+      userPermissions: [],
+      extensionBadges: {},
+      extensionTrayFeeds: {},
+      drawerOpen: false,
+      activeDrawerTabId: null,
+      drawerFocusId: null,
       pinLocked: false,
       pendingRecoveryCodes: null,
     });
@@ -358,6 +443,12 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       pendingRecoveryCodes: null,
       currentUser: null,
       enabledExtensions: [],
+      userPermissions: [],
+      extensionBadges: {},
+      extensionTrayFeeds: {},
+      drawerOpen: false,
+      activeDrawerTabId: null,
+      drawerFocusId: null,
       pinLocked: false,
       ...(reg ? { profiles: reg.profiles, activeProfileId: reg.activeProfileId } : {}),
     });
@@ -392,7 +483,18 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
 
   forgotPin: async () => {
     const snapshot = await forgotPinReset();
-    set({ currentUser: null, enabledExtensions: [], pinEnabled: false, pinLocked: false });
+    set({
+      currentUser: null,
+      enabledExtensions: [],
+      userPermissions: [],
+      extensionBadges: {},
+      extensionTrayFeeds: {},
+      drawerOpen: false,
+      activeDrawerTabId: null,
+      drawerFocusId: null,
+      pinEnabled: false,
+      pinLocked: false,
+    });
     get().applyHostSnapshot(snapshot);
   },
 
@@ -403,6 +505,12 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       authStatus: get().activeProfileId ? 'unauthenticated' : 'unconfigured',
       currentUser: null,
       enabledExtensions: [],
+      userPermissions: [],
+      extensionBadges: {},
+      extensionTrayFeeds: {},
+      drawerOpen: false,
+      activeDrawerTabId: null,
+      drawerFocusId: null,
       pinEnabled: false,
       pinLocked: false,
       pendingRecoveryCodes: null,
