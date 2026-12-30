@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
@@ -31,7 +32,12 @@ tauri-plugin-window-state = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "system-proxy", "json", "http2", "charset"] }
 keyring = "4.2"
 rusqlite = { version = "0.44", features = ["bundled"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 sha2 = "0.10"
+subtle = "2.6"
+getrandom = "0.2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+regex = "1"
 hex = "0.4"
 uuid = { version = "1", features = ["v4"] }
 url = "2"

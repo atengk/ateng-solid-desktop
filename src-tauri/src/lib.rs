@@ -1,6 +1,6 @@
 //! Ateng Solid Desktop 原生内核库入口。
 //! 按 Tauri v2 严格时序注册单实例防重入、窗口状态持久化（排除辅助浮窗）、深度链接、
-//! 非敏感本地存储、系统日志、安全外链打开、剪贴板/文件弹窗与 Rust 全托管网关 + 隔离库 + 密钥环。
+//! 非敏感本地存储、系统日志、安全外链打开、开机自启、剪贴板/文件弹窗与 Rust 全托管网关 + 隔离库 + 密钥环 + PIN 锁屏。
 //!
 //! @author Ateng
 //! @since 2026-12-30
@@ -11,20 +11,24 @@ pub mod modules;
 use std::sync::Arc;
 
 use tauri::{Emitter, Manager};
+use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt;
 
 use crate::core::brand::{APP_IDENTIFIER, AUXILIARY_WINDOW_DENYLIST, EVENT_DEEP_LINK};
 use crate::core::clipboard_guard::SensitiveClipboardExemption;
 use crate::core::commands::{
     auth_bootstrap_session, auth_hydrate_info, auth_login, auth_logout,
-    auth_save_recovery_codes_txt, clipboard_write_sensitive, device_reset_id, focus_main_window,
-    gateway_request, load_persisted_shell_data, profile_delete, profile_list, profile_probe,
-    profile_save, profile_switch, shell_get_snapshot, shell_set_locale, shell_set_theme,
+    auth_save_recovery_codes_txt, auth_update_password, clipboard_write_sensitive, device_reset_id,
+    diagnostics_export_zip, focus_main_window, gateway_request, load_persisted_shell_data,
+    pin_configure, pin_disable, pin_forgot_reset, pin_lock_now, pin_unlock, profile_delete,
+    profile_list, profile_probe, profile_save, profile_switch, shell_get_snapshot,
+    shell_set_close_behavior, shell_set_idle_lock_minutes, shell_set_locale, shell_set_theme,
     shell_show_main_window,
 };
 use crate::core::gateway::GatewayRuntime;
+use crate::core::pin_lock::PinLockManager;
 use crate::core::secrets::CredentialVault;
-use crate::core::state::{extract_deep_link_from_args, ShellRuntimeState};
+use crate::core::state::{extract_deep_link_from_args, ShellRuntimeInit, ShellRuntimeState};
 use crate::core::vault::VaultManager;
 
 /// 启动 Tauri v2 桌面主壳。
@@ -49,13 +53,16 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             let app_handle = app.handle();
-            let (theme_mode, locale_mode, device_id, profiles) =
-                load_persisted_shell_data(app_handle);
+            let loaded = load_persisted_shell_data(app_handle);
             let app_version = app.package_info().version.to_string();
 
             let credentials = Arc::new(CredentialVault::initialize(APP_IDENTIFIER));
@@ -66,15 +73,17 @@ pub fn run() {
                 .map_err(|err| format!("无法解析应用数据目录: {err}"))?;
             let vault_manager = VaultManager::new(app_data_dir);
 
-            let shell_state = ShellRuntimeState::new(
-                app_version.clone(),
-                theme_mode,
-                locale_mode,
-                device_id,
-                profiles,
-                credentials.mode(),
-                credentials.degraded_reason(),
-            );
+            let shell_state = ShellRuntimeState::new(ShellRuntimeInit {
+                app_version: app_version.clone(),
+                theme_mode: loaded.theme_mode,
+                locale_mode: loaded.locale_mode,
+                close_behavior: loaded.close_behavior,
+                idle_lock_minutes: loaded.idle_lock_minutes,
+                device_id: loaded.device_id,
+                profiles: loaded.profiles,
+                keyring_mode: credentials.mode(),
+                keyring_degraded_reason: credentials.degraded_reason(),
+            });
 
             log::info!(
                 "Ateng Solid Desktop 原生壳初始化完成 (v{app_version}, keyring={:?})",
@@ -85,6 +94,7 @@ pub fn run() {
             app.manage(credentials);
             app.manage(gateway);
             app.manage(vault_manager);
+            app.manage(PinLockManager::default());
             app.manage(SensitiveClipboardExemption::default());
 
             // macOS 保持 Overlay 原生红黄绿交通灯；Windows / Linux 显窗前移除系统标题栏启用 42px 自绘标题栏
@@ -109,6 +119,8 @@ pub fn run() {
             shell_get_snapshot,
             shell_set_theme,
             shell_set_locale,
+            shell_set_close_behavior,
+            shell_set_idle_lock_minutes,
             shell_show_main_window,
             profile_list,
             profile_save,
@@ -119,7 +131,14 @@ pub fn run() {
             auth_login,
             auth_hydrate_info,
             auth_bootstrap_session,
+            auth_update_password,
             auth_logout,
+            pin_configure,
+            pin_disable,
+            pin_lock_now,
+            pin_unlock,
+            pin_forgot_reset,
+            diagnostics_export_zip,
             device_reset_id,
             clipboard_write_sensitive,
             auth_save_recovery_codes_txt,

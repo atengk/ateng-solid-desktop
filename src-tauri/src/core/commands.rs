@@ -1,7 +1,7 @@
-//! 桌面主窗壳、连接配置、托管网关与多态认证 Tauri Command 集合。
+//! 桌面主窗壳、连接配置、托管网关、多态认证、离线 PIN 锁屏与脱敏诊断包 Tauri Command 集合。
 //!
-//! 所有涉及 `satoken-admin` 令牌的读写均封装在 Rust 侧 `CredentialVault` + `GatewayRuntime` 中，
-//! 任意 Command 返回值均严格剥离明文令牌，确保凭据零入 WebView。
+//! 所有涉及 `satoken-admin` 令牌与 PIN 哈希的读写均封装在 Rust 侧 `CredentialVault` + `GatewayRuntime` 中，
+//! 任意 Command 返回值均严格剥离明文令牌与 PIN 密钥，确保高敏凭据零入 WebView。
 //!
 //! @author Ateng
 //! @since 2026-12-30
@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use reqwest::Method;
+use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
@@ -23,26 +24,52 @@ use super::brand::{
 };
 use super::clipboard_guard::SensitiveClipboardExemption;
 use super::device::{generate_device_id, is_valid_device_id};
+use super::diagnostics::{
+    export_sanitized_diagnostics_zip, DiagnosticsExportResult, DiagnosticsSummary,
+};
 use super::gateway::{
     ApiErrorKind, DesktopApiError, GatewayRequestContext, GatewayRuntime, SanitizedLoginResult,
 };
+use super::pin_lock::PinLockManager;
 use super::profile::{
     build_default_dev_profile, validate_api_base_url, AdminProfileSnapshot, ProfileRegistryData,
     SaveConnectionProfileInput,
 };
 use super::secrets::CredentialVault;
-use super::state::{AuthStatus, LocaleMode, ShellRuntimeState, ShellSnapshot, ThemeMode};
+use super::state::{
+    AuthStatus, CloseBehavior, LocaleMode, ShellRuntimeState, ShellSnapshot, ThemeMode,
+};
 use super::vault::{VaultManager, VaultScope};
 
 const KEY_THEME_MODE: &str = "themeMode";
 const KEY_LOCALE_MODE: &str = "localeMode";
+const KEY_CLOSE_BEHAVIOR: &str = "closeBehavior";
+const KEY_IDLE_LOCK_MINUTES: &str = "idleLockMinutes";
 const KEY_DEVICE_ID: &str = "deviceId";
 const KEY_PROFILES: &str = "connectionProfiles";
 
-/// 启动阶段从非敏 Store 恢复主题、语言、持久 `X-Device-Id` 与连接配置集合
-pub fn load_persisted_shell_data(
-    app: &AppHandle,
-) -> (ThemeMode, LocaleMode, String, ProfileRegistryData) {
+/// 启动阶段从非敏 Store 加载的全部偏好快照
+pub struct LoadedShellPreferences {
+    pub theme_mode: ThemeMode,
+    pub locale_mode: LocaleMode,
+    pub close_behavior: CloseBehavior,
+    pub idle_lock_minutes: u32,
+    pub device_id: String,
+    pub profiles: ProfileRegistryData,
+}
+
+/// 离线 PIN 解锁响应（携带最新全局快照便于前端一步同步）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PinUnlockResponse {
+    pub unlocked: bool,
+    pub attempts_remaining: u8,
+    pub wiped_session: bool,
+    pub snapshot: ShellSnapshot,
+}
+
+/// 启动阶段从非敏 Store 恢复主题、语言、关闭行为、闲置锁屏时长、持久 `X-Device-Id` 与连接配置集合
+pub fn load_persisted_shell_data(app: &AppHandle) -> LoadedShellPreferences {
     let Ok(store) = app.store(PREFERENCES_STORE_FILE) else {
         let mut profiles = ProfileRegistryData::default();
         if cfg!(debug_assertions) {
@@ -50,12 +77,14 @@ pub fn load_persisted_shell_data(
             profiles.active_profile_id = Some(dev_profile.id.clone());
             profiles.profiles.push(dev_profile);
         }
-        return (
-            ThemeMode::System,
-            LocaleMode::System,
-            generate_device_id(),
+        return LoadedShellPreferences {
+            theme_mode: ThemeMode::System,
+            locale_mode: LocaleMode::System,
+            close_behavior: CloseBehavior::default(),
+            idle_lock_minutes: 15,
+            device_id: generate_device_id(),
             profiles,
-        );
+        };
     };
 
     let theme_mode = store
@@ -67,6 +96,18 @@ pub fn load_persisted_shell_data(
         .get(KEY_LOCALE_MODE)
         .and_then(|value| serde_json::from_value::<LocaleMode>(value).ok())
         .unwrap_or(LocaleMode::System);
+
+    let close_behavior = store
+        .get(KEY_CLOSE_BEHAVIOR)
+        .and_then(|value| serde_json::from_value::<CloseBehavior>(value).ok())
+        .unwrap_or_default();
+
+    let idle_lock_minutes = store
+        .get(KEY_IDLE_LOCK_MINUTES)
+        .and_then(|value| value.as_u64())
+        .and_then(|v| u32::try_from(v).ok())
+        .filter(|m| matches!(m, 0 | 5 | 15 | 30))
+        .unwrap_or(15);
 
     let mut dirty = false;
 
@@ -100,27 +141,32 @@ pub fn load_persisted_shell_data(
         let _ = store.save();
     }
 
-    (theme_mode, locale_mode, device_id, profiles)
+    LoadedShellPreferences {
+        theme_mode,
+        locale_mode,
+        close_behavior,
+        idle_lock_minutes,
+        device_id,
+        profiles,
+    }
+}
+
+fn persist_store_value(app: &AppHandle, key: &str, value: Value) -> Result<(), String> {
+    let store = app
+        .store(PREFERENCES_STORE_FILE)
+        .map_err(|err| format!("无法打开偏好存储文件: {err}"))?;
+    store.set(key, value);
+    store
+        .save()
+        .map_err(|err| format!("持久化本地偏好失败: {err}"))
 }
 
 fn persist_profiles(app: &AppHandle, profiles: &ProfileRegistryData) -> Result<(), String> {
-    let store = app
-        .store(PREFERENCES_STORE_FILE)
-        .map_err(|err| format!("无法打开偏好存储文件: {err}"))?;
-    store.set(KEY_PROFILES, json!(profiles));
-    store
-        .save()
-        .map_err(|err| format!("持久化连接配置失败: {err}"))
+    persist_store_value(app, KEY_PROFILES, json!(profiles))
 }
 
 fn persist_device_id(app: &AppHandle, device_id: &str) -> Result<(), String> {
-    let store = app
-        .store(PREFERENCES_STORE_FILE)
-        .map_err(|err| format!("无法打开偏好存储文件: {err}"))?;
-    store.set(KEY_DEVICE_ID, json!(device_id));
-    store
-        .save()
-        .map_err(|err| format!("持久化终端指纹失败: {err}"))
+    persist_store_value(app, KEY_DEVICE_ID, json!(device_id))
 }
 
 fn unix_epoch_secs() -> i64 {
@@ -141,7 +187,6 @@ fn build_gateway_context(
         ));
     };
 
-    // 登录态严格锁定归属租户，匿名态允许透传显式租户头
     let tenant_id = if attach_auth {
         shell_state
             .current_user()
@@ -180,13 +225,23 @@ fn handle_session_expired(
 
     let is_active = updated_profiles.active_profile_id.as_deref() == Some(expired_profile_id);
     if is_active {
-        let snapshot = shell_state.set_auth_state(AuthStatus::Unauthenticated, None);
+        let snapshot = shell_state.set_auth_state(AuthStatus::Unauthenticated, None, false);
         let _ = app.emit(
             EVENT_SESSION_EXPIRED,
             json!({ "profileId": expired_profile_id }),
         );
         let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
     }
+}
+
+fn active_identity_tuple(state: &ShellRuntimeState) -> Result<(String, String, String), String> {
+    let Some(profile) = state.active_profile() else {
+        return Err("尚未激活任何服务端连接环境".to_string());
+    };
+    let Some(user) = state.current_user() else {
+        return Err("当前未处于已登录状态".to_string());
+    };
+    Ok((profile.id, user.tenant_id, user.user_id))
 }
 
 /// 读取当前桌面壳状态真源快照
@@ -203,15 +258,7 @@ pub fn shell_set_theme(
     theme_mode: ThemeMode,
 ) -> Result<ShellSnapshot, String> {
     let snapshot = state.set_theme_mode(theme_mode);
-
-    let store = app
-        .store(PREFERENCES_STORE_FILE)
-        .map_err(|err| format!("无法打开偏好存储文件: {err}"))?;
-    store.set(KEY_THEME_MODE, json!(theme_mode));
-    store
-        .save()
-        .map_err(|err| format!("持久化外观主题偏好失败: {err}"))?;
-
+    persist_store_value(&app, KEY_THEME_MODE, json!(theme_mode))?;
     let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
     Ok(snapshot)
 }
@@ -224,15 +271,36 @@ pub fn shell_set_locale(
     locale_mode: LocaleMode,
 ) -> Result<ShellSnapshot, String> {
     let snapshot = state.set_locale_mode(locale_mode);
+    persist_store_value(&app, KEY_LOCALE_MODE, json!(locale_mode))?;
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    Ok(snapshot)
+}
 
-    let store = app
-        .store(PREFERENCES_STORE_FILE)
-        .map_err(|err| format!("无法打开偏好存储文件: {err}"))?;
-    store.set(KEY_LOCALE_MODE, json!(locale_mode));
-    store
-        .save()
-        .map_err(|err| format!("持久化界面语言偏好失败: {err}"))?;
+/// 更新主窗口点击关闭按钮的默认行为并跨窗广播同步
+#[tauri::command]
+pub fn shell_set_close_behavior(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    close_behavior: CloseBehavior,
+) -> Result<ShellSnapshot, String> {
+    let snapshot = state.set_close_behavior(close_behavior);
+    persist_store_value(&app, KEY_CLOSE_BEHAVIOR, json!(close_behavior))?;
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    Ok(snapshot)
+}
 
+/// 更新闲置自动锁屏阈值（允许 0=关闭 / 5 / 15 / 30 分钟）并跨窗广播同步
+#[tauri::command]
+pub fn shell_set_idle_lock_minutes(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    minutes: u32,
+) -> Result<ShellSnapshot, String> {
+    if !matches!(minutes, 0 | 5 | 15 | 30) {
+        return Err("闲置自动锁屏时长仅支持 0（关闭）、5、15 或 30 分钟".to_string());
+    }
+    let snapshot = state.set_idle_lock_minutes(minutes);
+    persist_store_value(&app, KEY_IDLE_LOCK_MINUTES, json!(minutes))?;
     let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
     Ok(snapshot)
 }
@@ -305,7 +373,7 @@ pub fn profile_delete(
         } else {
             AuthStatus::Unconfigured
         };
-        let snapshot = state.set_auth_state(next_status, None);
+        let snapshot = state.set_auth_state(next_status, None, false);
         let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
     }
     persist_profiles(&app, &updated)?;
@@ -348,7 +416,7 @@ pub async fn profile_switch(
         Ok::<ProfileRegistryData, String>(reg.clone())
     })?;
     persist_profiles(&app, &updated)?;
-    state.set_auth_state(AuthStatus::Unauthenticated, None);
+    state.set_auth_state(AuthStatus::Unauthenticated, None, false);
     bootstrap_active_session(&app, &state, &credentials, &gateway, &vault_manager).await
 }
 
@@ -407,6 +475,7 @@ pub async fn auth_login(
 pub async fn auth_hydrate_info(
     app: AppHandle,
     state: State<'_, ShellRuntimeState>,
+    credentials: State<'_, Arc<CredentialVault>>,
     gateway: State<'_, Arc<GatewayRuntime>>,
     vault_manager: State<'_, VaultManager>,
 ) -> Result<AdminProfileSnapshot, DesktopApiError> {
@@ -430,7 +499,6 @@ pub async fn auth_hydrate_info(
         })?;
     profile_info.cached_at = unix_epoch_secs();
 
-    // 激活当前身份三元组对应的物理隔离库
     let scope = VaultScope {
         profile_id: ctx.profile_id.clone(),
         owner_tenant_id: profile_info.tenant_id.clone(),
@@ -440,7 +508,6 @@ pub async fn auth_hydrate_info(
         .activate(scope)
         .map_err(|err| DesktopApiError::business(500, err, None))?;
 
-    // 将非敏感身份快照落盘到当前 Profile，供断网冷启动进入离线受控工作态
     let updated_profiles = state.mutate_profiles(|reg| {
         if let Some(p) = reg.find_mut(&ctx.profile_id) {
             p.last_login_summary = Some(profile_info.clone());
@@ -449,7 +516,16 @@ pub async fn auth_hydrate_info(
     });
     let _ = persist_profiles(&app, &updated_profiles);
 
-    let snapshot = state.set_auth_state(AuthStatus::Authenticated, Some(profile_info.clone()));
+    let pin_enabled = credentials.has_pin_hash(
+        &ctx.profile_id,
+        &profile_info.tenant_id,
+        &profile_info.user_id,
+    );
+    let snapshot = state.set_auth_state(
+        AuthStatus::Authenticated,
+        Some(profile_info.clone()),
+        pin_enabled,
+    );
     let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
     Ok(profile_info)
 }
@@ -475,14 +551,14 @@ async fn bootstrap_active_session(
 ) -> Result<ShellSnapshot, String> {
     let Some(active) = state.active_profile() else {
         vault_manager.close_active();
-        let snapshot = state.set_auth_state(AuthStatus::Unconfigured, None);
+        let snapshot = state.set_auth_state(AuthStatus::Unconfigured, None, false);
         let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
         return Ok(snapshot);
     };
 
     if !credentials.has_session_token(&active.id) {
         vault_manager.close_active();
-        let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None);
+        let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None, false);
         let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
         return Ok(snapshot);
     }
@@ -521,16 +597,18 @@ async fn bootstrap_active_session(
                     reg.clone()
                 });
                 let _ = persist_profiles(app, &updated_profiles);
-                let snapshot = state.set_auth_state(AuthStatus::Authenticated, Some(info));
+                let pin_enabled =
+                    credentials.has_pin_hash(&active.id, &info.tenant_id, &info.user_id);
+                let snapshot =
+                    state.set_auth_state(AuthStatus::Authenticated, Some(info), pin_enabled);
                 let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
                 return Ok(snapshot);
             }
-            let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None);
+            let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None, false);
             let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
             Ok(snapshot)
         }
         Err(err) if err.kind == ApiErrorKind::Network => {
-            // 断网冷启动且持有本机令牌与上次非敏身份快照 -> 允许进入离线受控工作态
             if let Some(cached) = active.last_login_summary.clone() {
                 let scope = VaultScope {
                     profile_id: active.id.clone(),
@@ -538,12 +616,14 @@ async fn bootstrap_active_session(
                     user_id: cached.user_id.clone(),
                 };
                 vault_manager.activate(scope)?;
-                let snapshot = state.set_auth_state(AuthStatus::Offline, Some(cached));
+                let pin_enabled =
+                    credentials.has_pin_hash(&active.id, &cached.tenant_id, &cached.user_id);
+                let snapshot = state.set_auth_state(AuthStatus::Offline, Some(cached), pin_enabled);
                 let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
                 return Ok(snapshot);
             }
             vault_manager.close_active();
-            let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None);
+            let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None, false);
             let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
             Ok(snapshot)
         }
@@ -553,18 +633,62 @@ async fn bootstrap_active_session(
             } else {
                 vault_manager.close_active();
                 let _ = credentials.clear_session_token(&active.id);
-                let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None);
+                let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None, false);
                 let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
             }
             Ok(state.snapshot())
         }
         Err(_) => {
             vault_manager.close_active();
-            let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None);
+            let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None, false);
             let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
             Ok(snapshot)
         }
     }
+}
+
+/// 自助修改当前账号登录密码（`PUT /admin/auth/password`）；成功后立即清理本机令牌并退回登录页
+#[tauri::command]
+pub async fn auth_update_password(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    credentials: State<'_, Arc<CredentialVault>>,
+    gateway: State<'_, Arc<GatewayRuntime>>,
+    vault_manager: State<'_, VaultManager>,
+    old_password: String,
+    new_password: String,
+) -> Result<ShellSnapshot, DesktopApiError> {
+    let ctx = build_gateway_context(&state, true, None)?;
+    let (res, triggered_401) = gateway
+        .execute_json(
+            Method::PUT,
+            "/admin/auth/password",
+            Some(json!({
+                "oldPassword": old_password,
+                "newPassword": new_password,
+            })),
+            &ctx,
+        )
+        .await;
+
+    if triggered_401 {
+        handle_session_expired(&app, &state, &vault_manager, &ctx.profile_id);
+    }
+    res?;
+
+    // 后端改密后强制全端会话失效，本机同步清理令牌、关闭隔离库并退回登录页
+    let _ = credentials.clear_session_token(&ctx.profile_id);
+    let updated_profiles = state.mutate_profiles(|reg| {
+        if let Some(p) = reg.find_mut(&ctx.profile_id) {
+            p.last_login_summary = None;
+        }
+        reg.clone()
+    });
+    let _ = persist_profiles(&app, &updated_profiles);
+    vault_manager.close_active();
+    let snapshot = state.set_auth_state(AuthStatus::Unauthenticated, None, false);
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    Ok(snapshot)
 }
 
 /// 主动注销当前桌面长会话、清空当前 Profile 本地令牌并关闭隔离库（保留 `X-Device-Id` 与设备防伪槽）
@@ -598,9 +722,177 @@ pub async fn auth_logout(
     } else {
         AuthStatus::Unconfigured
     };
-    let snapshot = state.set_auth_state(next_status, None);
+    let snapshot = state.set_auth_state(next_status, None, false);
     let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
     Ok(snapshot)
+}
+
+/// 开启或修改当前登录账号的 6 位离线快捷 PIN
+#[tauri::command]
+pub fn pin_configure(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    credentials: State<'_, Arc<CredentialVault>>,
+    pin_manager: State<'_, PinLockManager>,
+    current_pin: Option<String>,
+    new_pin: String,
+) -> Result<ShellSnapshot, String> {
+    let (profile_id, tenant_id, user_id) = active_identity_tuple(&state)?;
+    pin_manager.configure_pin(
+        &credentials,
+        &profile_id,
+        &tenant_id,
+        &user_id,
+        current_pin.as_deref(),
+        &new_pin,
+    )?;
+    let snapshot = state.set_pin_state(true, false);
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    Ok(snapshot)
+}
+
+/// 核验当前 6 位 PIN 后关闭本机快捷 PIN 锁屏
+#[tauri::command]
+pub fn pin_disable(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    credentials: State<'_, Arc<CredentialVault>>,
+    pin_manager: State<'_, PinLockManager>,
+    current_pin: String,
+) -> Result<ShellSnapshot, String> {
+    let (profile_id, tenant_id, user_id) = active_identity_tuple(&state)?;
+    pin_manager.disable_pin(
+        &credentials,
+        &profile_id,
+        &tenant_id,
+        &user_id,
+        &current_pin,
+    )?;
+    let snapshot = state.set_pin_state(false, false);
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    Ok(snapshot)
+}
+
+/// 立即进入本机 PIN 锁屏遮蔽态并广播全窗口同步暂停敏感采集
+#[tauri::command]
+pub fn pin_lock_now(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    credentials: State<'_, Arc<CredentialVault>>,
+) -> Result<ShellSnapshot, String> {
+    let (profile_id, tenant_id, user_id) = active_identity_tuple(&state)?;
+    if !credentials.has_pin_hash(&profile_id, &tenant_id, &user_id) {
+        return Err("请先在「设置 - 安全与锁屏」启用 6 位本机快捷 PIN".to_string());
+    }
+    let snapshot = state.set_pin_state(true, true);
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    Ok(snapshot)
+}
+
+/// 离线验证 6 位 PIN 解锁；连错 5 次清空本机令牌与 PIN 退回登录页并保留离线隔离库
+#[tauri::command]
+pub fn pin_unlock(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    credentials: State<'_, Arc<CredentialVault>>,
+    pin_manager: State<'_, PinLockManager>,
+    vault_manager: State<'_, VaultManager>,
+    pin: String,
+) -> Result<PinUnlockResponse, String> {
+    let (profile_id, tenant_id, user_id) = active_identity_tuple(&state)?;
+    let outcome =
+        pin_manager.verify_unlock(&credentials, &profile_id, &tenant_id, &user_id, &pin)?;
+
+    let snapshot = if outcome.unlocked {
+        state.set_pin_state(true, false)
+    } else if outcome.wiped_session {
+        vault_manager.close_active();
+        let updated_profiles = state.mutate_profiles(|reg| {
+            if let Some(p) = reg.find_mut(&profile_id) {
+                p.last_login_summary = None;
+            }
+            reg.clone()
+        });
+        let _ = persist_profiles(&app, &updated_profiles);
+        state.set_auth_state(AuthStatus::Unauthenticated, None, false)
+    } else {
+        state.snapshot()
+    };
+
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    Ok(PinUnlockResponse {
+        unlocked: outcome.unlocked,
+        attempts_remaining: outcome.attempts_remaining,
+        wiped_session: outcome.wiped_session,
+        snapshot,
+    })
+}
+
+/// 锁屏覆层「忘记 PIN？重新登录并重置」逃生口（清空令牌与 PIN，保留离线隔离库）
+#[tauri::command]
+pub fn pin_forgot_reset(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    credentials: State<'_, Arc<CredentialVault>>,
+    pin_manager: State<'_, PinLockManager>,
+    vault_manager: State<'_, VaultManager>,
+) -> Result<ShellSnapshot, String> {
+    if let Ok((profile_id, tenant_id, user_id)) = active_identity_tuple(&state) {
+        pin_manager.forgot_pin_reset(&credentials, &profile_id, &tenant_id, &user_id);
+        let updated_profiles = state.mutate_profiles(|reg| {
+            if let Some(p) = reg.find_mut(&profile_id) {
+                p.last_login_summary = None;
+            }
+            reg.clone()
+        });
+        let _ = persist_profiles(&app, &updated_profiles);
+    }
+    vault_manager.close_active();
+    let next_status = if state.active_profile().is_some() {
+        AuthStatus::Unauthenticated
+    } else {
+        AuthStatus::Unconfigured
+    };
+    let snapshot = state.set_auth_state(next_status, None, false);
+    let _ = app.emit(EVENT_STATE_CHANGED, &snapshot);
+    Ok(snapshot)
+}
+
+/// 一键导出脱敏诊断排障包（`.zip`）
+#[tauri::command]
+pub fn diagnostics_export_zip(
+    app: AppHandle,
+    state: State<'_, ShellRuntimeState>,
+    file_path: String,
+) -> Result<DiagnosticsExportResult, String> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err("导出路径不能为空".to_string());
+    }
+    let snapshot = state.snapshot();
+    let active_profile = state.active_profile();
+    let summary = DiagnosticsSummary {
+        app_version: snapshot.app_version,
+        platform: snapshot.platform,
+        arch: snapshot.arch,
+        keyring_mode: format!("{:?}", snapshot.keyring_mode),
+        auth_status: format!("{:?}", snapshot.auth_status),
+        active_profile_name: active_profile.as_ref().map(|p| p.name.clone()),
+        active_api_base_url: active_profile.as_ref().map(|p| p.api_base_url.clone()),
+        allow_insecure_http: active_profile.is_some_and(|p| p.allow_insecure_http),
+        device_id: snapshot.device_id,
+        close_behavior: format!("{:?}", snapshot.close_behavior),
+        pin_enabled: snapshot.pin_enabled,
+        idle_lock_minutes: snapshot.idle_lock_minutes,
+        enabled_extensions: snapshot
+            .current_user
+            .map(|u| u.enabled_extensions)
+            .unwrap_or_default(),
+        exported_at_epoch_secs: unix_epoch_secs(),
+    };
+
+    let log_dir = app.path().app_log_dir().ok();
+    export_sanitized_diagnostics_zip(Path::new(trimmed), log_dir.as_deref(), &summary)
 }
 
 /// 手动重置本机持久终端指纹 `X-Device-Id`（仅作为 `129011` 等场景逃生口，常规登出保持不变）

@@ -14,6 +14,10 @@ export type KeyringMode = 'os_native' | 'memory_fallback' | 'dev_memory';
 
 export type AuthStatus = 'unconfigured' | 'unauthenticated' | 'authenticated' | 'offline';
 
+export type CloseBehavior = 'minimize_to_tray' | 'quit';
+
+export type IdleLockMinutes = 0 | 5 | 15 | 30;
+
 export type ApiErrorKind = 'Network' | 'Http' | 'Business' | 'Unauthorized' | 'Cancelled';
 
 export interface DesktopApiError {
@@ -76,6 +80,57 @@ export interface AdminProfileVO {
   cachedAt?: number;
 }
 
+/** 对应后端 `PersonalProfileVO`（`GET /admin/auth/profile`） */
+export interface PersonalProfileVO {
+  userId: string;
+  tenantId: string;
+  tenantName: string;
+  username: string;
+  nickname: string;
+  email?: string | null;
+  phone?: string | null;
+  gender?: string | null;
+  avatar?: string | null;
+  deptName?: string | null;
+  postNames: string[];
+  roles: string[];
+  loginIp?: string | null;
+  loginDate?: string | null;
+  createTime?: string | null;
+  passwordNeedsChange: boolean;
+}
+
+/** 对应后端 `OnlineSessionVO`（`GET /admin/auth/profile/sessions`） */
+export interface OnlineSessionVO {
+  sessionId: string;
+  tokenMask: string;
+  currentSession: boolean;
+  userId: string;
+  username: string;
+  nickname?: string | null;
+  tenantId: string;
+  loginDevice: 'WEB' | 'DESKTOP' | string;
+  deviceId?: string | null;
+  clientIp?: string | null;
+  loginTime?: string | null;
+  tokenTimeout: number;
+}
+
+/** 离线 PIN 解锁结果 */
+export interface PinUnlockResponse {
+  unlocked: boolean;
+  attemptsRemaining: number;
+  wipedSession: boolean;
+  snapshot: ShellSnapshot;
+}
+
+/** 脱敏诊断排障包导出结果 */
+export interface DiagnosticsExportResult {
+  filePath: string;
+  includedLogFiles: number;
+  archiveBytes: number;
+}
+
 /** 单套多环境连接配置 */
 export interface ConnectionProfile {
   id: string;
@@ -105,7 +160,9 @@ export interface ProfileRegistryData {
 export interface ShellSnapshot {
   themeMode: ThemeMode;
   localeMode: LocaleMode;
+  closeBehavior?: CloseBehavior;
   platform: HostPlatform;
+  arch?: string;
   appVersion: string;
   urlScheme: string;
   deviceId?: string;
@@ -114,6 +171,9 @@ export interface ShellSnapshot {
   activeProfileId?: string | null;
   authStatus?: AuthStatus;
   currentUser?: AdminProfileVO | null;
+  pinEnabled?: boolean;
+  pinLocked?: boolean;
+  idleLockMinutes?: IdleLockMinutes;
   isDebugBuild?: boolean;
 }
 

@@ -1,24 +1,35 @@
 import { create } from 'zustand';
 import {
   bootstrapDesktopSession,
+  configurePinLock,
   deleteConnectionProfile,
   detectFallbackPlatform,
+  disablePinLock,
+  forgotPinReset,
   getRuntimeMode,
   getShellSnapshot,
   hydrateAdminProfile,
   isCurrentWindowMaximized,
   listConnectionProfiles,
+  lockScreenNow,
   logoutDesktopSession,
   resetDesktopDeviceId,
   saveConnectionProfile,
+  setCloseBehaviorPreference,
+  setIdleLockMinutesPreference,
   setLocalePreference,
   setThemePreference,
   switchConnectionProfile,
+  unlockWithPin,
+  updateAccountPassword,
   type AdminProfileVO,
   type AuthStatus,
+  type CloseBehavior,
   type ConnectionProfile,
   type HostPlatform,
+  type IdleLockMinutes,
   type KeyringMode,
+  type PinUnlockResponse,
   type RuntimeMode,
   type SaveConnectionProfileInput,
   type ShellSnapshot,
@@ -40,8 +51,8 @@ import {
 
 /**
  * 桌面主壳全局状态镜像（由 Rust `ShellRuntimeState` 单一真源经 `solid://state-changed` 驱动同步）。
- * 统一托管运行期元信息、多环境连接配置、在线/离线认证态与 MFA 首绑一次性恢复码待确认态，
- * 严禁在前端 Store 中持有明文 `satoken-admin`。
+ * 统一托管外观/双语/关闭行为、多环境连接配置、在线/离线认证态、本机 6 位离线 PIN 锁屏态
+ * 及 MFA 首绑一次性恢复码待确认态，严禁在前端持有明文令牌或 PIN 密钥。
  *
  * @author Ateng
  * @since 2026-12-30
@@ -51,6 +62,7 @@ export interface ShellStoreState {
   initialized: boolean;
   runtimeMode: RuntimeMode;
   platform: HostPlatform;
+  arch: string;
   appVersion: string;
   urlScheme: string;
   deviceId: string;
@@ -62,26 +74,25 @@ export interface ShellStoreState {
   systemPrefersDark: boolean;
   localeMode: LocaleMode;
   effectiveLocale: EffectiveLocale;
+  closeBehavior: CloseBehavior;
   isMaximized: boolean;
-  /** 全部已保存的连接环境配置 */
   profiles: ConnectionProfile[];
-  /** 当前激活环境 ID */
   activeProfileId: string | null;
-  /** 认证生命周期态（未配置 / 未登录 / 已在线鉴权 / 离线受控工作态） */
   authStatus: AuthStatus;
-  /** 当前登录员工非敏感身份快照 */
   currentUser: AdminProfileVO | null;
-  /** 后端 `/admin/auth/info` 下发的已启用扩展 ID 集合（纯内核默认为空数组） */
   enabledExtensions: string[];
-  /** MFA 强制首绑完成时一次性下发的 8 组恢复码（未确认保存前阻塞关闭弹窗） */
+  pinEnabled: boolean;
+  pinLocked: boolean;
+  idleLockMinutes: IdleLockMinutes;
   pendingRecoveryCodes: string[] | null;
-  /** 连接配置管理弹窗开关 */
   profileModalOpen: boolean;
 
   hydrateFromHost: () => Promise<void>;
   applyHostSnapshot: (snapshot: ShellSnapshot) => void;
   updateThemeMode: (mode: ThemeMode) => Promise<void>;
   updateLocaleMode: (mode: LocaleMode) => Promise<void>;
+  updateCloseBehavior: (behavior: CloseBehavior) => Promise<void>;
+  updateIdleLockMinutes: (minutes: IdleLockMinutes) => Promise<void>;
   syncSystemPrefersDark: (prefersDark: boolean) => void;
   setIsMaximized: (maximized: boolean) => void;
   setEnabledExtensions: (extensions: string[]) => void;
@@ -92,18 +103,26 @@ export interface ShellStoreState {
   switchProfile: (profileId: string) => Promise<void>;
   completeLoginAndHydrate: (recoveryCodes?: string[] | null) => Promise<AdminProfileVO>;
   retryOnlineHydration: () => Promise<void>;
+  changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   resetDeviceId: () => Promise<void>;
+  configurePin: (currentPin: string | null, newPin: string) => Promise<void>;
+  disablePin: (currentPin: string) => Promise<void>;
+  lockNow: () => Promise<void>;
+  unlockPin: (pin: string) => Promise<PinUnlockResponse>;
+  forgotPin: () => Promise<void>;
   clearPendingRecoveryCodes: () => void;
   handleSessionExpired: () => void;
 }
 
 const initialSystemDark = getSystemPrefersDark();
+const fallbackPlatform = detectFallbackPlatform();
 
 export const useShellStore = create<ShellStoreState>((set, get) => ({
   initialized: false,
   runtimeMode: getRuntimeMode(),
-  platform: detectFallbackPlatform(),
+  platform: fallbackPlatform,
+  arch: 'unknown',
   appVersion: '0.1.0',
   urlScheme: BRAND_CONFIG.urlScheme,
   deviceId: '',
@@ -115,12 +134,16 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
   systemPrefersDark: initialSystemDark,
   localeMode: 'system',
   effectiveLocale: resolveEffectiveLocale('system'),
+  closeBehavior: fallbackPlatform === 'linux' ? 'quit' : 'minimize_to_tray',
   isMaximized: false,
   profiles: [],
   activeProfileId: null,
   authStatus: 'unauthenticated',
   currentUser: null,
   enabledExtensions: [],
+  pinEnabled: false,
+  pinLocked: false,
+  idleLockMinutes: 15,
   pendingRecoveryCodes: null,
   profileModalOpen: false,
 
@@ -138,7 +161,6 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       runtimeMode: getRuntimeMode(),
     });
 
-    // 若初始快照尚未给出最终认证态，则触发 Rust 启动引导核验（自动处理在线/离线受控工作态）
     if (!snapshot.authStatus || snapshot.authStatus === 'unauthenticated') {
       try {
         const bootstrapped = await bootstrapDesktopSession();
@@ -166,7 +188,9 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       effectiveTheme,
       localeMode: snapshot.localeMode,
       effectiveLocale,
+      closeBehavior: snapshot.closeBehavior ?? current.closeBehavior,
       platform: snapshot.platform,
+      arch: snapshot.arch ?? current.arch,
       appVersion: snapshot.appVersion,
       urlScheme: snapshot.urlScheme,
       deviceId: snapshot.deviceId ?? current.deviceId,
@@ -183,6 +207,9 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       authStatus: nextAuthStatus,
       currentUser: nextUser,
       enabledExtensions: nextUser?.enabledExtensions ?? current.enabledExtensions,
+      pinEnabled: snapshot.pinEnabled ?? current.pinEnabled,
+      pinLocked: snapshot.pinLocked ?? current.pinLocked,
+      idleLockMinutes: snapshot.idleLockMinutes ?? current.idleLockMinutes,
     });
   },
 
@@ -197,6 +224,18 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
     const effectiveLocale = applyLocaleToDocument(mode);
     set({ localeMode: mode, effectiveLocale });
     const updated = await setLocalePreference(mode);
+    get().applyHostSnapshot(updated);
+  },
+
+  updateCloseBehavior: async (behavior) => {
+    set({ closeBehavior: behavior });
+    const updated = await setCloseBehaviorPreference(behavior);
+    get().applyHostSnapshot(updated);
+  },
+
+  updateIdleLockMinutes: async (minutes) => {
+    set({ idleLockMinutes: minutes });
+    const updated = await setIdleLockMinutesPreference(minutes);
     get().applyHostSnapshot(updated);
   },
 
@@ -247,6 +286,8 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
             authStatus: reg.activeProfileId ? 'unauthenticated' : 'unconfigured',
             currentUser: null,
             enabledExtensions: [],
+            pinEnabled: false,
+            pinLocked: false,
           }
         : {}),
     });
@@ -265,7 +306,13 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
 
   completeLoginAndHydrate: async (recoveryCodes) => {
     const user = await hydrateAdminProfile();
-    const reg = await listConnectionProfiles().catch(() => null);
+    const [reg, freshSnapshot] = await Promise.all([
+      listConnectionProfiles().catch(() => null),
+      getShellSnapshot().catch(() => null),
+    ]);
+    if (freshSnapshot) {
+      get().applyHostSnapshot(freshSnapshot);
+    }
     set({
       authStatus: 'authenticated',
       currentUser: user,
@@ -282,6 +329,17 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
     get().applyHostSnapshot(snapshot);
   },
 
+  changePassword: async (oldPassword, newPassword) => {
+    const snapshot = await updateAccountPassword(oldPassword, newPassword);
+    set({
+      currentUser: null,
+      enabledExtensions: [],
+      pinLocked: false,
+      pendingRecoveryCodes: null,
+    });
+    get().applyHostSnapshot(snapshot);
+  },
+
   logout: async () => {
     const snapshot = await logoutDesktopSession();
     const reg = await listConnectionProfiles().catch(() => null);
@@ -289,6 +347,7 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       pendingRecoveryCodes: null,
       currentUser: null,
       enabledExtensions: [],
+      pinLocked: false,
       ...(reg ? { profiles: reg.profiles, activeProfileId: reg.activeProfileId } : {}),
     });
     get().applyHostSnapshot(snapshot);
@@ -299,6 +358,33 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
     get().applyHostSnapshot(snapshot);
   },
 
+  configurePin: async (currentPin, newPin) => {
+    const snapshot = await configurePinLock(currentPin, newPin);
+    get().applyHostSnapshot(snapshot);
+  },
+
+  disablePin: async (currentPin) => {
+    const snapshot = await disablePinLock(currentPin);
+    get().applyHostSnapshot(snapshot);
+  },
+
+  lockNow: async () => {
+    const snapshot = await lockScreenNow();
+    get().applyHostSnapshot(snapshot);
+  },
+
+  unlockPin: async (pin) => {
+    const result = await unlockWithPin(pin);
+    get().applyHostSnapshot(result.snapshot);
+    return result;
+  },
+
+  forgotPin: async () => {
+    const snapshot = await forgotPinReset();
+    set({ currentUser: null, enabledExtensions: [], pinEnabled: false, pinLocked: false });
+    get().applyHostSnapshot(snapshot);
+  },
+
   clearPendingRecoveryCodes: () => set({ pendingRecoveryCodes: null }),
 
   handleSessionExpired: () => {
@@ -306,6 +392,8 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       authStatus: get().activeProfileId ? 'unauthenticated' : 'unconfigured',
       currentUser: null,
       enabledExtensions: [],
+      pinEnabled: false,
+      pinLocked: false,
       pendingRecoveryCodes: null,
     });
   },

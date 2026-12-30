@@ -249,6 +249,47 @@ impl CredentialVault {
             .get_secret(&Self::device_secret_key(profile_id))
     }
 
+    /// 写入本机 6 位快捷 PIN 盐与哈希串（仅在非 `MemoryFallback` 密钥环可用态允许持久化）
+    pub fn set_pin_hash(
+        &self,
+        profile_id: &str,
+        owner_tenant_id: &str,
+        user_id: &str,
+        encoded_record: &str,
+    ) -> Result<(), String> {
+        if self.mode() == KeyringMode::MemoryFallback {
+            return Err(
+                "当前系统密钥环不可用（Fail-Closed 进程内存态），已禁用持久化 PIN 锁屏".to_string(),
+            );
+        }
+        self.backend.set_secret(
+            &Self::pin_hash_key(profile_id, owner_tenant_id, user_id),
+            encoded_record,
+        )
+    }
+
+    /// 读取本机 6 位快捷 PIN 盐与哈希串
+    pub fn get_pin_hash(
+        &self,
+        profile_id: &str,
+        owner_tenant_id: &str,
+        user_id: &str,
+    ) -> Result<Option<String>, String> {
+        if self.mode() == KeyringMode::MemoryFallback {
+            return Ok(None);
+        }
+        self.backend
+            .get_secret(&Self::pin_hash_key(profile_id, owner_tenant_id, user_id))
+    }
+
+    /// 判断当前账号是否已启用本机 6 位快捷 PIN 锁屏
+    pub fn has_pin_hash(&self, profile_id: &str, owner_tenant_id: &str, user_id: &str) -> bool {
+        self.get_pin_hash(profile_id, owner_tenant_id, user_id)
+            .ok()
+            .flatten()
+            .is_some_and(|v| !v.is_empty())
+    }
+
     /// 清理本机 6 位快捷 PIN 哈希槽（预留给 PIN 锁屏与 5 次错码退登消费）
     pub fn clear_pin_hash(
         &self,

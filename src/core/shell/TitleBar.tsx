@@ -1,6 +1,8 @@
 import {
+  AlertTriangle,
   Building2,
   Copy,
+  Lock,
   LogOut,
   Minus,
   Server,
@@ -8,6 +10,7 @@ import {
   Square,
   X,
 } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import {
   closeCurrentWindow,
@@ -26,7 +29,7 @@ import { useShellStore } from '@/core/state/shell-store';
  * 42px 跨平台原生风格标题栏：
  * - macOS 启用原生 `titleBarStyle: "Overlay"`，左侧保留 76px 真交通灯安全距，严禁前端假绘圆点；
  * - Windows / Linux 采用无边框自定义标题栏并提供右侧最小化 / 最大化还原 / 关闭窗口控制键；
- * - 集成多环境一键切换入口、内网明文 HTTP 安全警示徽章、非默认租户归属标识条与退出登录操作。
+ * - 集成多环境一键切换入口、内网明文 HTTP 安全警示徽章、非默认租户归属标识条、初始改密提示、立即锁屏键与退出登录操作。
  *
  * @author Ateng
  * @since 2026-12-30
@@ -38,6 +41,7 @@ export interface TitleBarProps {
 }
 
 export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps) {
+  const navigate = useNavigate();
   const platform = useShellStore((s) => s.platform);
   const runtimeMode = useShellStore((s) => s.runtimeMode);
   const isMaximized = useShellStore((s) => s.isMaximized);
@@ -47,7 +51,9 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
   const activeProfileId = useShellStore((s) => s.activeProfileId);
   const authStatus = useShellStore((s) => s.authStatus);
   const currentUser = useShellStore((s) => s.currentUser);
+  const pinEnabled = useShellStore((s) => s.pinEnabled);
   const setProfileModalOpen = useShellStore((s) => s.setProfileModalOpen);
+  const lockNow = useShellStore((s) => s.lockNow);
   const logout = useShellStore((s) => s.logout);
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
@@ -63,6 +69,14 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
   const handleToggleMaximize = async () => {
     const next = await toggleMaximizeCurrentWindow();
     setIsMaximized(next);
+  };
+
+  const handleLockNow = async () => {
+    try {
+      await lockNow();
+    } catch (err) {
+      toast.error(normalizeDesktopApiError(err).msg);
+    }
   };
 
   const handleLogout = async () => {
@@ -128,6 +142,18 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
           </span>
         ) : null}
 
+        {isSignedIn && currentUser?.passwordNeedsChange ? (
+          <button
+            type="button"
+            data-testid="titlebar-password-warning"
+            onClick={() => void navigate('/main/settings?tab=account')}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-warning/40 bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning hover:opacity-90"
+          >
+            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+            <span>请修改初始密码</span>
+          </button>
+        ) : null}
+
         <span
           data-testid="runtime-mode-pill"
           className="hidden items-center rounded-full border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-secondary lg:inline-flex"
@@ -149,7 +175,7 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
         ) : null}
       </div>
 
-      {/* 右侧：扩展顶栏微标 + 登录用户退出 + Windows/Linux 原生窗口控制键 */}
+      {/* 右侧：扩展顶栏微标 + 锁屏键 + 登录用户退出 + Windows/Linux 原生窗口控制键 */}
       <div className="flex shrink-0 items-center gap-1.5">
         {isSignedIn
           ? topBarWidgets.map((widget) => {
@@ -159,10 +185,24 @@ export function TitleBar({ topBarWidgets, activeExtensionCount }: TitleBarProps)
           : null}
 
         {isSignedIn && currentUser ? (
-          <div className="flex items-center gap-1.5 pl-1">
+          <div className="flex items-center gap-1 pl-1">
             <span className="max-w-[100px] truncate text-[11px] font-medium text-ink-regular">
               {currentUser.nickname || currentUser.username}
             </span>
+
+            {pinEnabled ? (
+              <button
+                type="button"
+                data-testid="titlebar-lock-btn"
+                title="立即锁定工作台 (Ctrl/Cmd+Shift+L)"
+                aria-label="立即锁定工作台"
+                onClick={() => void handleLockNow()}
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[4px] text-ink-secondary transition-colors hover:bg-subtle hover:text-brand"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+
             <button
               type="button"
               data-testid="titlebar-logout-btn"

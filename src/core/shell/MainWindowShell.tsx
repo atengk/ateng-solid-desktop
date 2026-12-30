@@ -1,6 +1,6 @@
 import { RefreshCw, ShieldAlert, WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import {
   SOLID_EVENTS,
@@ -10,6 +10,7 @@ import {
 } from '@/bridge';
 import type { ResolvedExtensionWiring } from '@/app/extension-wiring';
 import { MfaRecoveryCodesModal } from '@/core/components/MfaRecoveryCodesModal';
+import { PinLockOverlay } from '@/core/components/PinLockOverlay';
 import { ProfileManagerModal } from '@/core/components/ProfileManagerModal';
 import { translate } from '@/core/i18n';
 import { useShellStore } from '@/core/state/shell-store';
@@ -22,9 +23,9 @@ import { TitleBar } from './TitleBar';
 /**
  * 主工作台窗口布局壳：
  * 1. 启动水合 Rust 单一状态真源后首帧调用 `showMainWindow()` 防白闪；
- * 2. 经 `useTauriEvent` 订阅 `solid://state-changed` 与 `solid://session-expired` 实现跨窗口状态同步与 401 单飞退登；
- * 3. 在 `authStatus === 'offline'` 时展示非阻塞离线横幅，并在网络恢复（`online` 事件）时自动静默复核会话；
- * 4. 未配置或未登录态下保留顶部跨平台标题栏与环境切换入口，直接呈现多态登录视图。
+ * 2. 经 `useTauriEvent` 订阅 `solid://state-changed` 与 `solid://session-expired` 实现跨窗口同步与 401 单飞退登；
+ * 3. 绑定窗口内快捷键 `Cmd/Ctrl+Shift+L`（立即锁屏）与 `Cmd/Ctrl+,`（直达设置），并在启用 PIN 后驱动闲置自动锁屏；
+ * 4. 在 `pinLocked` 态全窗遮蔽并展示离线 PIN 解锁覆层；在 `offline` 态展示离线横幅并监听 `online` 自动静默复核。
  *
  * @author Ateng
  * @since 2026-12-30
@@ -35,11 +36,15 @@ export interface MainWindowShellProps {
 }
 
 export function MainWindowShell({ wiring }: MainWindowShellProps) {
+  const navigate = useNavigate();
   const locale = useShellStore((s) => s.effectiveLocale);
   const authStatus = useShellStore((s) => s.authStatus);
   const activeProfileId = useShellStore((s) => s.activeProfileId);
   const keyringMode = useShellStore((s) => s.keyringMode);
   const keyringDegradedReason = useShellStore((s) => s.keyringDegradedReason);
+  const pinEnabled = useShellStore((s) => s.pinEnabled);
+  const pinLocked = useShellStore((s) => s.pinLocked);
+  const idleLockMinutes = useShellStore((s) => s.idleLockMinutes);
   const profileModalOpen = useShellStore((s) => s.profileModalOpen);
   const pendingRecoveryCodes = useShellStore((s) => s.pendingRecoveryCodes);
   const hydrateFromHost = useShellStore((s) => s.hydrateFromHost);
@@ -47,10 +52,13 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
   const syncSystemPrefersDark = useShellStore((s) => s.syncSystemPrefersDark);
   const setProfileModalOpen = useShellStore((s) => s.setProfileModalOpen);
   const retryOnlineHydration = useShellStore((s) => s.retryOnlineHydration);
+  const lockNow = useShellStore((s) => s.lockNow);
   const clearPendingRecoveryCodes = useShellStore((s) => s.clearPendingRecoveryCodes);
   const handleSessionExpired = useShellStore((s) => s.handleSessionExpired);
 
   const [retryingOnline, setRetryingOnline] = useState(false);
+
+  const isWorkspaceAccessible = authStatus === 'authenticated' || authStatus === 'offline';
 
   useEffect(() => {
     let active = true;
@@ -94,6 +102,60 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
     };
   }, [authStatus, retryOnlineHydration]);
 
+  // 窗口内快捷键：Cmd/Ctrl+Shift+L 立即锁屏、Cmd/Ctrl+, 直达设置
+  useEffect(() => {
+    if (!isWorkspaceAccessible || typeof window === 'undefined') {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = event.metaKey || event.ctrlKey;
+      if (!mod) return;
+      if (event.shiftKey && event.key.toLowerCase() === 'l' && pinEnabled && !pinLocked) {
+        event.preventDefault();
+        void lockNow();
+      } else if (!event.shiftKey && event.key === ',' && !pinLocked) {
+        event.preventDefault();
+        void navigate('/main/settings');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isWorkspaceAccessible, pinEnabled, pinLocked, lockNow, navigate]);
+
+  // 闲置自动锁屏计时器
+  useEffect(() => {
+    if (
+      !isWorkspaceAccessible ||
+      !pinEnabled ||
+      pinLocked ||
+      idleLockMinutes <= 0 ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+    const timeoutMs = idleLockMinutes * 60_000;
+    let timerId = window.setTimeout(() => {
+      void lockNow();
+    }, timeoutMs);
+
+    const resetTimer = () => {
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        void lockNow();
+      }, timeoutMs);
+    };
+
+    window.addEventListener('pointerdown', resetTimer, { passive: true });
+    window.addEventListener('keydown', resetTimer, { passive: true });
+    return () => {
+      window.clearTimeout(timerId);
+      window.removeEventListener('pointerdown', resetTimer);
+      window.removeEventListener('keydown', resetTimer);
+    };
+  }, [isWorkspaceAccessible, pinEnabled, pinLocked, idleLockMinutes, lockNow]);
+
   const handleManualRetry = async () => {
     setRetryingOnline(true);
     try {
@@ -102,8 +164,6 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
       setRetryingOnline(false);
     }
   };
-
-  const isWorkspaceAccessible = authStatus === 'authenticated' || authStatus === 'offline';
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink-regular">
@@ -168,6 +228,8 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
           <LoginView key={activeProfileId ?? 'none'} />
         </main>
       )}
+
+      {isWorkspaceAccessible && pinLocked ? <PinLockOverlay /> : null}
 
       <ProfileManagerModal open={profileModalOpen} onClose={() => setProfileModalOpen(false)} />
 

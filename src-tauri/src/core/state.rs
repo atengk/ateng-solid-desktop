@@ -1,4 +1,4 @@
-//! Rust 桌面壳单一状态真源（外观、双语、设备指纹、连接配置、凭据运行模式与在线/离线认证态）。
+//! Rust 桌面壳单一状态真源（外观、双语、关闭行为、PIN 锁屏、设备指纹、连接配置与在线/离线认证态）。
 //! 所有前端窗口均作为本状态的只读镜像，经 `solid://state-changed` 事件保持实时同步。
 //!
 //! @author Ateng
@@ -34,6 +34,24 @@ pub enum LocaleMode {
     EnUs,
 }
 
+/// 主窗口点击关闭按钮的默认行为（Windows/macOS 默认最小化至托盘，Linux 默认直接退出防无图标孤儿进程）
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CloseBehavior {
+    MinimizeToTray,
+    Quit,
+}
+
+impl Default for CloseBehavior {
+    fn default() -> Self {
+        if cfg!(target_os = "linux") {
+            Self::Quit
+        } else {
+            Self::MinimizeToTray
+        }
+    }
+}
+
 /// 桌面工作台认证生命周期状态
 #[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -55,7 +73,9 @@ pub enum AuthStatus {
 pub struct ShellSnapshot {
     pub theme_mode: ThemeMode,
     pub locale_mode: LocaleMode,
+    pub close_behavior: CloseBehavior,
     pub platform: String,
+    pub arch: String,
     pub app_version: String,
     pub url_scheme: String,
     pub device_id: String,
@@ -67,17 +87,37 @@ pub struct ShellSnapshot {
     pub auth_status: AuthStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current_user: Option<AdminProfileSnapshot>,
+    pub pin_enabled: bool,
+    pub pin_locked: bool,
+    pub idle_lock_minutes: u32,
     pub is_debug_build: bool,
+}
+
+/// 启动初始化桌面壳状态真源的组合参数
+pub struct ShellRuntimeInit {
+    pub app_version: String,
+    pub theme_mode: ThemeMode,
+    pub locale_mode: LocaleMode,
+    pub close_behavior: CloseBehavior,
+    pub idle_lock_minutes: u32,
+    pub device_id: String,
+    pub profiles: ProfileRegistryData,
+    pub keyring_mode: KeyringMode,
+    pub keyring_degraded_reason: Option<String>,
 }
 
 #[derive(Debug, Clone)]
 struct ShellInnerState {
     theme_mode: ThemeMode,
     locale_mode: LocaleMode,
+    close_behavior: CloseBehavior,
+    idle_lock_minutes: u32,
     device_id: String,
     profiles: ProfileRegistryData,
     auth_status: AuthStatus,
     current_user: Option<AdminProfileSnapshot>,
+    pin_enabled: bool,
+    pin_locked: bool,
 }
 
 /// 托管于 `tauri::Manager::manage` 的进程级桌面壳状态真源
@@ -90,32 +130,28 @@ pub struct ShellRuntimeState {
 
 impl ShellRuntimeState {
     /// 构建初始桌面壳状态真源
-    pub fn new(
-        app_version: impl Into<String>,
-        theme_mode: ThemeMode,
-        locale_mode: LocaleMode,
-        device_id: String,
-        profiles: ProfileRegistryData,
-        keyring_mode: KeyringMode,
-        keyring_degraded_reason: Option<String>,
-    ) -> Self {
-        let initial_auth = if profiles.active_profile().is_some() {
+    pub fn new(init: ShellRuntimeInit) -> Self {
+        let initial_auth = if init.profiles.active_profile().is_some() {
             AuthStatus::Unauthenticated
         } else {
             AuthStatus::Unconfigured
         };
         Self {
             inner: Mutex::new(ShellInnerState {
-                theme_mode,
-                locale_mode,
-                device_id,
-                profiles,
+                theme_mode: init.theme_mode,
+                locale_mode: init.locale_mode,
+                close_behavior: init.close_behavior,
+                idle_lock_minutes: init.idle_lock_minutes,
+                device_id: init.device_id,
+                profiles: init.profiles,
                 auth_status: initial_auth,
                 current_user: None,
+                pin_enabled: false,
+                pin_locked: false,
             }),
-            app_version: app_version.into(),
-            keyring_mode,
-            keyring_degraded_reason,
+            app_version: init.app_version,
+            keyring_mode: init.keyring_mode,
+            keyring_degraded_reason: init.keyring_degraded_reason,
         }
     }
 
@@ -128,7 +164,9 @@ impl ShellRuntimeState {
         ShellSnapshot {
             theme_mode: guard.theme_mode,
             locale_mode: guard.locale_mode,
+            close_behavior: guard.close_behavior,
             platform: current_host_platform().to_string(),
+            arch: std::env::consts::ARCH.to_string(),
             app_version: self.app_version.clone(),
             url_scheme: URL_SCHEME.to_string(),
             device_id: guard.device_id.clone(),
@@ -137,6 +175,9 @@ impl ShellRuntimeState {
             active_profile_id: guard.profiles.active_profile_id.clone(),
             auth_status: guard.auth_status,
             current_user: guard.current_user.clone(),
+            pin_enabled: guard.pin_enabled,
+            pin_locked: guard.pin_locked,
+            idle_lock_minutes: guard.idle_lock_minutes,
             is_debug_build: cfg!(debug_assertions),
         }
     }
@@ -153,6 +194,14 @@ impl ShellRuntimeState {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .device_id
             .clone()
+    }
+
+    /// 读取当前是否处于 PIN 锁屏遮蔽态（供剪贴板监控与全局热键判定）
+    pub fn is_pin_locked(&self) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .pin_locked
     }
 
     /// 获取当前请求 `Accept-Language` 值
@@ -188,6 +237,43 @@ impl ShellRuntimeState {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.locale_mode = locale_mode;
+        }
+        self.snapshot()
+    }
+
+    /// 原子更新主窗关闭行为并返回最新快照
+    pub fn set_close_behavior(&self, close_behavior: CloseBehavior) -> ShellSnapshot {
+        {
+            let mut guard = self
+                .inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard.close_behavior = close_behavior;
+        }
+        self.snapshot()
+    }
+
+    /// 原子更新闲置自动锁屏阈值（分钟，0 表示关闭）并返回最新快照
+    pub fn set_idle_lock_minutes(&self, minutes: u32) -> ShellSnapshot {
+        {
+            let mut guard = self
+                .inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard.idle_lock_minutes = minutes;
+        }
+        self.snapshot()
+    }
+
+    /// 原子更新 PIN 启用态与锁屏态并返回最新快照
+    pub fn set_pin_state(&self, pin_enabled: bool, pin_locked: bool) -> ShellSnapshot {
+        {
+            let mut guard = self
+                .inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard.pin_enabled = pin_enabled;
+            guard.pin_locked = pin_enabled && pin_locked;
         }
         self.snapshot()
     }
@@ -245,17 +331,20 @@ impl ShellRuntimeState {
         if guard.profiles.active_profile().is_none() {
             guard.auth_status = AuthStatus::Unconfigured;
             guard.current_user = None;
+            guard.pin_enabled = false;
+            guard.pin_locked = false;
         } else if guard.auth_status == AuthStatus::Unconfigured {
             guard.auth_status = AuthStatus::Unauthenticated;
         }
         result
     }
 
-    /// 原子更新认证生命周期态与当前用户身份快照
+    /// 原子更新认证生命周期态与当前用户身份快照（登出/失活时同步复位锁屏态）
     pub fn set_auth_state(
         &self,
         auth_status: AuthStatus,
         current_user: Option<AdminProfileSnapshot>,
+        pin_enabled: bool,
     ) -> ShellSnapshot {
         {
             let mut guard = self
@@ -264,6 +353,15 @@ impl ShellRuntimeState {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.auth_status = auth_status;
             guard.current_user = current_user;
+            guard.pin_enabled = pin_enabled;
+            if !pin_enabled
+                || matches!(
+                    auth_status,
+                    AuthStatus::Unconfigured | AuthStatus::Unauthenticated
+                )
+            {
+                guard.pin_locked = false;
+            }
         }
         self.snapshot()
     }
@@ -317,28 +415,34 @@ mod tests {
     }
 
     #[test]
-    fn shell_runtime_state_updates_snapshot_atomically() {
-        let state = ShellRuntimeState::new(
-            "0.1.0",
-            ThemeMode::System,
-            LocaleMode::System,
-            "dt-lnx-0123456789abcdef0123456789abcdef".into(),
-            ProfileRegistryData::default(),
-            KeyringMode::OsNative,
-            None,
-        );
+    fn shell_runtime_state_updates_snapshot_and_pin_state_atomically() {
+        let state = ShellRuntimeState::new(ShellRuntimeInit {
+            app_version: "0.1.0".into(),
+            theme_mode: ThemeMode::System,
+            locale_mode: LocaleMode::System,
+            close_behavior: CloseBehavior::default(),
+            idle_lock_minutes: 15,
+            device_id: "dt-lnx-0123456789abcdef0123456789abcdef".into(),
+            profiles: ProfileRegistryData::default(),
+            keyring_mode: KeyringMode::OsNative,
+            keyring_degraded_reason: None,
+        });
         let initial = state.snapshot();
         assert_eq!(initial.theme_mode, ThemeMode::System);
         assert_eq!(initial.locale_mode, LocaleMode::System);
         assert_eq!(initial.url_scheme, URL_SCHEME);
         assert_eq!(initial.auth_status, AuthStatus::Unconfigured);
+        assert!(!initial.pin_enabled);
+        assert!(!initial.pin_locked);
 
-        let updated_theme = state.set_theme_mode(ThemeMode::Dark);
-        assert_eq!(updated_theme.theme_mode, ThemeMode::Dark);
+        let locked = state.set_pin_state(true, true);
+        assert!(locked.pin_enabled);
+        assert!(locked.pin_locked);
+        assert!(state.is_pin_locked());
 
-        let updated_locale = state.set_locale_mode(LocaleMode::EnUs);
-        assert_eq!(updated_locale.locale_mode, LocaleMode::EnUs);
-        assert_eq!(updated_locale.theme_mode, ThemeMode::Dark);
+        let disabled = state.set_pin_state(false, true);
+        assert!(!disabled.pin_enabled);
+        assert!(!disabled.pin_locked);
     }
 
     #[test]
