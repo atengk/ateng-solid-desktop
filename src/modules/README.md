@@ -10,6 +10,22 @@
 - `ext-document/` — 模板单条套打、`pdfjs-dist` 零凭据分页高清预览、轻量文字水印与加盖可用视觉印章治理、零外挂跨平台本机原生直打（CUPS 参数数组防注入 / Windows WinRT `Windows.Data.Pdf` + GDI）与前置 `print-audit` 额度准入（受 `ext:document:{record:query,template:render,govern:execute}` RBAC 门控）
 - `ext-task-center/` — 挂载右侧统一抽屉「异步任务」页签，支持 6 态筛选、按需轻量轮询同步跨窗徽标、取消、重跑、`dispatchBizUrl` 定位高亮与 Rust 代理下载产物至 `$DOWNLOAD` 并在文件管理器高亮定位
 
+## 扩展模块实拍预览
+
+> 基于 Windows x64 Release 原生包（`ateng-solid-desktop.exe`，`1200×810`）连接全扩展开启态单体后端实拍，图片统一维护于 [`../../docs/assets/screenshots/`](../../docs/assets/screenshots/)。
+
+| 模块 | 界面预览 | 核心验收点 |
+| :--- | :---: | :--- |
+| **`ext-desktop`**<br/>终端信任与更新 | ![ext-desktop 桌面更新与通道](../../docs/assets/screenshots/ext-desktop.webp) | `stable`/`beta` 通道切换；一档开源未嵌入 Ed25519 公钥自动切换「安全浏览器下载降级模式」 |
+| **`ext-workspace`**<br/>待办看板 | ![ext-workspace 待办看板](../../docs/assets/screenshots/ext-workspace.webp) | Local-First 三列待办看板、跨列拖拽排序与 Rust 60s 到期提醒（遵守免打扰与锁屏防窥） |
+| **`ext-workspace`**<br/>Markdown 便签 | ![ext-workspace Markdown 便签](../../docs/assets/screenshots/ext-workspace-notes.webp) | Tiptap Markdown 编辑、本地 FTS5 检索与离线/在线双向同步状态指示 |
+| **`ext-notice`**<br/>实时收件箱 | ![ext-notice 实时收件箱](../../docs/assets/screenshots/ext-notice.webp) | Rust 单点 SSE 实时连接态、导航红点角标、体裁/状态筛选与双栏正文/业务跳转 |
+| **`ext-workflow`**<br/>审批速办 | ![ext-workflow 审批速办](../../docs/assets/screenshots/ext-workflow.webp) | 四页签（待我审批/我已审批/抄送给我/我发起的）、动态表单字段回显与审批进度时间线 |
+| **`ext-file`**<br/>快传与外链 | ![ext-file 快传与外链](../../docs/assets/screenshots/ext-file.webp) | 个人 500 MB 断点快传拖拽区、预签名直传说明、`我的外链` 页签与右上传输队列联动 |
+| **`ext-document`**<br/>PDF 预览 | ![ext-document PDF 分页预览](../../docs/assets/screenshots/ext-document.webp) | `pdfjs-dist` 零凭据二进制流分页高清预览、缩放控制与归档记录检索 |
+| **`ext-document`**<br/>本机原生直打 | ![ext-document 本机原生直打弹窗](../../docs/assets/screenshots/ext-document-print.webp) | Windows 原生 Spooler 打印机枚举、防重打印确认门控（未勾选禁点直打）与纸张/边距参数 |
+| **`ext-task-center`**<br/>异步任务抽屉 | ![ext-task-center 异步任务抽屉](../../docs/assets/screenshots/ext-task-center.webp) | 右侧统一「传输与任务抽屉」双页签挂载、6 态筛选、进度条与过期任务重跑动作 |
+
 ## 硬架构边界
 
 1. **零横向依赖**：任意 `ext-*` 扩展切片之间严禁相互 `import`，仅可依赖 `src/core/` 与 `src/bridge/`；跨扩展共享统一抽屉与路由分发全部经 Core 宿主槽与 `dispatchBizUrl` 解耦。

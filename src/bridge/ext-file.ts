@@ -388,6 +388,22 @@ export function subscribeNativeFileDrop(
   let cancelled = false;
   let unlisten: UnlistenFn | null = null;
 
+  const safeDispose = (dispose: UnlistenFn | null) => {
+    if (!dispose) {
+      return;
+    }
+    try {
+      const result = dispose() as unknown;
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+        void Promise.resolve(result).catch(() => {
+          // 窗口销毁或测试环境清理阶段可能已卸载事件插件，忽略收尾异常
+        });
+      }
+    } catch {
+      // 忽略卸载阶段的瞬态清理错误
+    }
+  };
+
   void getCurrentWebview()
     .onDragDropEvent((event) => {
       if (cancelled) return;
@@ -406,7 +422,7 @@ export function subscribeNativeFileDrop(
     })
     .then((dispose) => {
       if (cancelled) {
-        dispose();
+        safeDispose(dispose);
       } else {
         unlisten = dispose;
       }
@@ -418,7 +434,7 @@ export function subscribeNativeFileDrop(
   return () => {
     cancelled = true;
     if (unlisten) {
-      unlisten();
+      safeDispose(unlisten);
       unlisten = null;
     }
   };

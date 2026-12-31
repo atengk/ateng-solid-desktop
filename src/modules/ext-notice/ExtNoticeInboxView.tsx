@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import {
@@ -100,6 +100,10 @@ export function ExtNoticeInboxView() {
 
   // 列表数据与详情数据
   const [records, setRecords] = useState<NoticeInboxVO[]>([]);
+  const recordsRef = useRef<NoticeInboxVO[]>([]);
+  useEffect(() => {
+    recordsRef.current = records;
+  }, [records]);
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
   const [listLoading, setListLoading] = useState(false);
@@ -188,11 +192,10 @@ export function ExtNoticeInboxView() {
         if (cancelled) return;
         setDetail(vo);
         setDetailLoading(false);
-        let wasUnread = false;
+        const wasUnread = recordsRef.current.some((row) => row.id === vo.id && row.isRead === 0);
         setRecords((prev) =>
           prev.map((row) => {
             if (row.id !== vo.id) return row;
-            if (row.isRead === 0) wasUnread = true;
             return { ...row, isRead: 1, readTime: vo.readTime ?? row.readTime };
           }),
         );

@@ -415,12 +415,23 @@ describe('工单 #436 全 7 项扩展联合激活、三重门控与纯浏览器 
   it('纯浏览器 28003 预览态加载全 7 扩展工作台零白屏、零未捕获异常', async () => {
     clearMocks();
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    localStorage.setItem(`${BRAND_CONFIG.storagePrefix}:locale`, 'zh-CN');
+    sessionStorage.setItem(`${BRAND_CONFIG.storagePrefix}:preview-session:browser-proxy`, 'preview-token-1');
 
     const browserUser = makeUser(ALL_7_EXTS, ['*:*:*']);
     resetAllStores(browserUser, 'browser');
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      Promise.resolve(
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/admin/auth/info')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ code: 200, msg: 'ok', data: browserUser }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
         new Response(
           JSON.stringify({
             code: 200,
@@ -429,8 +440,8 @@ describe('工单 #436 全 7 项扩展联合激活、三重门控与纯浏览器 
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),
-      ),
-    );
+      );
+    });
 
     const wiring = resolveActiveExtensions(
       browserUser.enabledExtensions,

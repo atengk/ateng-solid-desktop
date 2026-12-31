@@ -723,7 +723,7 @@ mod tests {
         assert_eq!(fs::read(&local_path).unwrap(), pdf_bytes);
         assert_eq!(
             opener.opened.lock().unwrap().as_slice(),
-            &[local_path.clone()]
+            std::slice::from_ref(&local_path)
         );
 
         // 2. 仅有 start 权限时（can_approve = false）仅同步计数不拉取待办分页，杜绝 403

@@ -177,7 +177,7 @@ struct UploadInitVo {
     upload_token: Option<String>,
     #[serde(default)]
     upload_mode: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     part_size: Option<u64>,
     #[serde(default)]
     total_parts: Option<u32>,
@@ -198,7 +198,7 @@ struct UploadInitVo {
 struct UploadSessionVo {
     #[serde(default)]
     upload_mode: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     part_size: Option<u64>,
     #[serde(default)]
     total_parts: Option<u32>,
@@ -237,6 +237,35 @@ where
         Value::String(s) => Ok(s),
         Value::Number(n) => Ok(n.to_string()),
         _ => Ok(String::new()),
+    }
+}
+
+/// 兼容后端 Jackson 将 `Long`（如分片大小 `partSize`）序列化为 JSON 字符串或数值的反序列化器；
+/// 遇到非法字符串或负数时显式返回解析错误，避免静默归零导致后续分片计算异常。
+fn deserialize_opt_u64_or_string<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<Value>::deserialize(deserializer)?;
+    match val {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => n
+            .as_u64()
+            .map(Some)
+            .ok_or_else(|| serde::de::Error::custom(format!("非法非负整数字段: {n}"))),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                trimmed.parse::<u64>().map(Some).map_err(|err| {
+                    serde::de::Error::custom(format!("无法解析整数字段 {s:?}: {err}"))
+                })
+            }
+        }
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "期望非负整数或数字字符串，实际为: {other}"
+        ))),
     }
 }
 
@@ -2582,5 +2611,42 @@ mod tests {
                 "预签名直传请求严禁泄露会话令牌: {hdr}"
             );
         }
+    }
+
+    #[test]
+    fn upload_vo_accepts_jackson_stringified_long_part_size() {
+        let init_str: UploadInitVo = serde_json::from_value(json!({
+            "uploadToken": "ut-1",
+            "uploadMode": "SERVER_PROXY",
+            "partSize": "45271",
+            "totalParts": 1,
+            "instantUploaded": false
+        }))
+        .expect("init with string partSize");
+        assert_eq!(init_str.part_size, Some(45271));
+
+        let init_num: UploadInitVo = serde_json::from_value(json!({
+            "uploadToken": "ut-2",
+            "uploadMode": "SERVER_PROXY",
+            "partSize": 460307,
+            "totalParts": 1
+        }))
+        .expect("init with numeric partSize");
+        assert_eq!(init_num.part_size, Some(460307));
+
+        let sess_str: UploadSessionVo = serde_json::from_value(json!({
+            "uploadMode": "PRESIGNED_MULTIPART",
+            "partSize": "5242880",
+            "totalParts": 2,
+            "uploadedParts": [1]
+        }))
+        .expect("session with string partSize");
+        assert_eq!(sess_str.part_size, Some(5_242_880));
+
+        let init_bad = serde_json::from_value::<UploadInitVo>(json!({
+            "uploadToken": "ut-3",
+            "partSize": "not-a-number"
+        }));
+        assert!(init_bad.is_err());
     }
 }

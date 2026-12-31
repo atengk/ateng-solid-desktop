@@ -1,5 +1,6 @@
 import { ArrowRight, Bell, BellOff, SlidersHorizontal } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import type { ExtensionTrayFeedItem } from '@/bridge';
 import { useShellStore } from '@/core/state/shell-store';
 import { Button } from '@/core/ui/Button';
 import { useExtNoticeStore } from './ext-notice-store';
@@ -14,11 +15,13 @@ import { useExtNoticeStore } from './ext-notice-store';
  * @since 2026-12-30
  */
 
+const EMPTY_TRAY_FEED: readonly ExtensionTrayFeedItem[] = [];
+
 export function ExtNoticeFocusCard() {
   const navigate = useNavigate();
   const runtimeMode = useShellStore((s) => s.runtimeMode);
   const hubBadge = useShellStore((s) => s.extensionBadges.notice ?? 0);
-  const hubTrayFeed = useShellStore((s) => s.extensionTrayFeeds.notice ?? []);
+  const hubTrayFeed = useShellStore((s) => s.extensionTrayFeeds.notice ?? EMPTY_TRAY_FEED);
 
   const unreadCount = useExtNoticeStore((s) => s.unreadCount);
   const streamMode = useExtNoticeStore((s) => s.streamMode);

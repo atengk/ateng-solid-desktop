@@ -127,7 +127,7 @@ fn collect_recent_log_files(log_dir: &Path) -> Vec<PathBuf> {
         })
         .collect();
 
-    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.sort_by_key(|a| std::cmp::Reverse(a.0));
     files
         .into_iter()
         .take(MAX_LOG_FILES)

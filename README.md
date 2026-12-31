@@ -6,6 +6,48 @@
 
 ---
 
+## 界面预览
+
+> 基于 Windows x64 Release 原生包（`ateng-solid-desktop.exe`，`1200×810` 主窗与 `640×440` Spotlight 浮窗）连接单体后端实拍；7 项可选扩展切片的详细运行截图同步收录于 [`src/modules/README.md`](./src/modules/README.md)。
+
+| 今日聚焦（浅色 · 7/7 扩展挂载与 SSE 实时角标） | 今日聚焦（深色 Cobalt · 跨窗口主题广播） |
+| :---: | :---: |
+| ![今日聚焦首页浅色](./docs/assets/screenshots/home-light.webp) | ![今日聚焦首页深色](./docs/assets/screenshots/home-dark.webp) |
+
+<details>
+<summary>展开查看引导登录、剪贴板、设置与 Spotlight 浮窗截图（7 张）</summary>
+
+| 首次连接引导（Release 默认无硬编码环境） | 动态多态登录（账密 / 邮箱验证码 / 多租户） |
+| :---: | :---: |
+| ![首次连接服务端环境引导](./docs/assets/screenshots/onboarding-light.webp) | ![桌面工作台多态登录](./docs/assets/screenshots/login-light.webp) |
+| **本地剪贴板历史（零上云 · FTS5 秒搜）** | **系统设置 · 常规与外观** |
+| ![本地剪贴板历史](./docs/assets/screenshots/clipboard-light.webp) | ![系统设置常规与外观](./docs/assets/screenshots/settings-light.webp) |
+| **系统设置 · 3 组全局热键注册态** | **Spotlight 全局命令面板（浅色）** |
+| ![系统设置全局快捷键](./docs/assets/screenshots/settings-shortcuts.webp) | ![Spotlight 命令面板浅色](./docs/assets/screenshots/spotlight-light.webp) |
+| **Spotlight 跨源聚合检索（深色 · `ext-workspace`）** | — |
+| ![Spotlight 深色聚合检索](./docs/assets/screenshots/spotlight-dark-search.webp) | — |
+
+</details>
+
+<details>
+<summary>展开查看 7 项官方扩展切片实拍预览（9 张，详见 src/modules/README.md）</summary>
+
+| `ext-desktop` · 桌面更新与通道（无公钥降级） | `ext-workspace` · 效率空间待办看板 |
+| :---: | :---: |
+| ![ext-desktop 桌面更新与通道](./docs/assets/screenshots/ext-desktop.webp) | ![ext-workspace 待办看板](./docs/assets/screenshots/ext-workspace.webp) |
+| **`ext-workspace` · Markdown 便签与 FTS5** | **`ext-notice` · Rust 单点 SSE 实时收件箱** |
+| ![ext-workspace Markdown 便签](./docs/assets/screenshots/ext-workspace-notes.webp) | ![ext-notice 实时收件箱](./docs/assets/screenshots/ext-notice.webp) |
+| **`ext-workflow` · 四页签审批速办与时间线** | **`ext-file` · 500 MB 断点快传与受控外链** |
+| ![ext-workflow 审批速办](./docs/assets/screenshots/ext-workflow.webp) | ![ext-file 快传与外链](./docs/assets/screenshots/ext-file.webp) |
+| **`ext-document` · 零凭据 PDF 分页预览** | **`ext-document` · 本机原生直打防重弹窗** |
+| ![ext-document PDF 分页预览](./docs/assets/screenshots/ext-document.webp) | ![ext-document 原生直打弹窗](./docs/assets/screenshots/ext-document-print.webp) |
+| **`ext-task-center` · 统一抽屉异步任务页签** | — |
+| ![ext-task-center 异步任务抽屉](./docs/assets/screenshots/ext-task-center.webp) | — |
+
+</details>
+
+---
+
 ## 0. 对外契约与能力全景速查矩阵
 
 ### 0.1 四类原生窗口、核心常驻路由与 7 项扩展视图

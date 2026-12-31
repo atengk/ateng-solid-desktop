@@ -1,6 +1,7 @@
 import { ArrowRight, ClipboardCheck, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { hasRequiredPermissions } from '@/app/extension-wiring';
+import type { ExtensionTrayFeedItem } from '@/bridge';
 import { useShellStore } from '@/core/state/shell-store';
 import { Button } from '@/core/ui/Button';
 import { useExtWorkflowStore } from './ext-workflow-store';
@@ -14,11 +15,13 @@ import { useExtWorkflowStore } from './ext-workflow-store';
  * @since 2026-12-30
  */
 
+const EMPTY_TRAY_FEED: readonly ExtensionTrayFeedItem[] = [];
+
 export function ExtWorkflowFocusCard() {
   const navigate = useNavigate();
   const userPermissions = useShellStore((s) => s.userPermissions);
   const hubBadge = useShellStore((s) => s.extensionBadges.workflow ?? 0);
-  const hubTrayFeed = useShellStore((s) => s.extensionTrayFeeds.workflow ?? []);
+  const hubTrayFeed = useShellStore((s) => s.extensionTrayFeeds.workflow ?? EMPTY_TRAY_FEED);
 
   const counts = useExtWorkflowStore((s) => s.counts);
   const recentTodoItems = useExtWorkflowStore((s) => s.recentTodoItems);

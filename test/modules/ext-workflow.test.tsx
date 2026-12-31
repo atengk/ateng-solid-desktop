@@ -646,8 +646,10 @@ describe('工单 #432：ext-workflow 审批速办双栏、RBAC 门控、批量�
       expect(ccSpy).toHaveBeenCalledTimes(1);
     });
 
-    // 4. 重新点选任务 5102 校验必填字段拦截与填写后同意提交
-    fireEvent.click(screen.getByText('服务器采购合同审批单'));
+    // 4. 重新点选左侧列表任务 5102 校验必填字段拦截与填写后同意提交
+    const row5102Btn = screen.getByTestId('ext-workflow-todo-row-5102').querySelector('button');
+    expect(row5102Btn).not.toBeNull();
+    fireEvent.click(row5102Btn!);
     await waitFor(() => {
       expect(screen.getByTestId('wf-input-budgetCode')).toBeInTheDocument();
     });

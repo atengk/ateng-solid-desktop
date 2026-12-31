@@ -100,8 +100,8 @@ export interface ShellStoreState {
   /** 收到 `129011`（设备已擦除）时置为 true，驱动登录页高亮「重置本机终端指纹」逃生按钮 */
   deviceFingerprintResetSuggested: boolean;
 
-  hydrateFromHost: () => Promise<void>;
-  hydrateExtensionHub: () => Promise<void>;
+  hydrateFromHost: (isCancelled?: () => boolean) => Promise<void>;
+  hydrateExtensionHub: (isCancelled?: () => boolean) => Promise<void>;
   applyHostSnapshot: (snapshot: ShellSnapshot) => void;
   applyExtensionHubSnapshot: (snapshot: ExtensionHubSnapshot) => void;
   openDrawer: (tabId?: string | null, focusId?: string | null) => void;
@@ -176,12 +176,15 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
   profileModalOpen: false,
   deviceFingerprintResetSuggested: false,
 
-  hydrateFromHost: async () => {
+  hydrateFromHost: async (isCancelled) => {
     const [snapshot, maximized, profileReg] = await Promise.all([
       getShellSnapshot(),
       isCurrentWindowMaximized(),
       listConnectionProfiles().catch(() => ({ activeProfileId: null, profiles: [] })),
     ]);
+    if (isCancelled?.()) {
+      return;
+    }
     get().applyHostSnapshot(snapshot);
     set({
       profiles: profileReg.profiles,
@@ -193,6 +196,9 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
     if (!snapshot.authStatus || snapshot.authStatus === 'unauthenticated') {
       try {
         const bootstrapped = await bootstrapDesktopSession();
+        if (isCancelled?.()) {
+          return;
+        }
         if (bootstrapped && typeof bootstrapped === 'object') {
           get().applyHostSnapshot(bootstrapped);
         }
@@ -201,12 +207,18 @@ export const useShellStore = create<ShellStoreState>((set, get) => ({
       }
     }
 
+    if (isCancelled?.()) {
+      return;
+    }
     set({ initialized: true });
   },
 
-  hydrateExtensionHub: async () => {
+  hydrateExtensionHub: async (isCancelled) => {
     try {
       const hub = await getExtensionHubSnapshot();
+      if (isCancelled?.()) {
+        return;
+      }
       if (hub && typeof hub === 'object') {
         get().applyExtensionHubSnapshot(hub);
       }

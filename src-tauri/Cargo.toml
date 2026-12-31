@@ -49,6 +49,20 @@ tokio = { version = "1", features = ["sync", "time", "rt"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 log = "0.4"
+# === EXT:DESKTOP:START ===
+tauri-plugin-updater = "2"
+# === EXT:DESKTOP:END ===
+# === EXT:WORKSPACE:START ===
+# === EXT:WORKSPACE:END ===
+# === EXT:NOTICE:START ===
+tauri-plugin-notification = "2"
+# === EXT:NOTICE:END ===
+# === EXT:WORKFLOW:START ===
+# === EXT:WORKFLOW:END ===
+# === EXT:FILE:START ===
+# === EXT:FILE:END ===
+# === EXT:TASK_CENTER:START ===
+# === EXT:TASK_CENTER:END ===
 
 [target.'cfg(target_os = "windows")'.dependencies]
 xcap = { version = "0.11", features = ["wgc"] }
@@ -66,18 +80,3 @@ tauri-plugin-macos-permissions = "2"
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
-
-# === EXT:DESKTOP:START ===
-tauri-plugin-updater = "2"
-# === EXT:DESKTOP:END ===
-# === EXT:WORKSPACE:START ===
-# === EXT:WORKSPACE:END ===
-# === EXT:NOTICE:START ===
-tauri-plugin-notification = "2"
-# === EXT:NOTICE:END ===
-# === EXT:WORKFLOW:START ===
-# === EXT:WORKFLOW:END ===
-# === EXT:FILE:START ===
-# === EXT:FILE:END ===
-# === EXT:TASK_CENTER:START ===
-# === EXT:TASK_CENTER:END ===

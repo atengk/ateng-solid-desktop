@@ -17,7 +17,7 @@ jobs:
   validate-pr-title:
     name: Validate PR Title
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       pull-requests: read
     steps:
@@ -40,7 +40,7 @@ jobs:
 
   boundary-guard:
     name: Boundary & Security Guard
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -90,7 +90,7 @@ jobs:
 
   frontend-verify:
     name: Frontend Verify (Typecheck, Lint, Test, Build)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -126,7 +126,7 @@ jobs:
 
   rust-verify:
     name: Rust Verify (Fmt, Clippy, Test)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -177,7 +177,7 @@ jobs:
     name: All Checks Passed
     if: always()
     needs: [boundary-guard, frontend-verify, rust-verify]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Aggregate CI Results
         run: |

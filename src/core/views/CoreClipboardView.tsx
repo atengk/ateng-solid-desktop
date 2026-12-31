@@ -152,6 +152,28 @@ function ClipboardVirtualList({
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: () => 104,
     initialRect: { width: 760, height: 520 },
+    observeElementRect: (instance, cb) => {
+      const el = instance.scrollElement;
+      if (!el) {
+        return;
+      }
+      const reportRect = () => {
+        const rect = el.getBoundingClientRect();
+        // 仅在容器具备真实可见尺寸时上报，避免窗口切隐或无排版引擎测试环境下高度塌缩为 0
+        if (rect.width > 0 && rect.height > 0) {
+          cb({ width: rect.width, height: rect.height });
+        }
+      };
+      reportRect();
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const observer = new ResizeObserver(reportRect);
+      observer.observe(el);
+      return () => {
+        observer.disconnect();
+      };
+    },
     overscan: 6,
   });
 

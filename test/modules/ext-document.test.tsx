@@ -471,7 +471,19 @@ describe('工单 #435 ext-document 套打预览、轻量治理与零外挂本机
     expect(screen.getByTestId('ext-doc-open-web-seals-btn')).toBeInTheDocument();
     expect(screen.getByTestId('ext-doc-open-web-decrypt-btn')).toBeInTheDocument();
 
+    // 等待归档记录下拉完成异步水合后再提交治理请求
+    await waitFor(() => {
+      expect(
+        (screen.getByTestId('ext-doc-govern-record-select') as HTMLSelectElement).value,
+      ).not.toBe('');
+    });
+
     fireEvent.click(screen.getByTestId('ext-doc-govern-seal-toggle'));
+    await waitFor(() => {
+      expect((screen.getByTestId('ext-doc-govern-seal-select') as HTMLSelectElement).value).toBe(
+        '4001',
+      );
+    });
     fireEvent.change(screen.getByTestId('ext-doc-govern-seal-mode'), {
       target: { value: 'KEYWORD' },
     });

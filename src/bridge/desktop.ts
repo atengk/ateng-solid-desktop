@@ -262,7 +262,8 @@ export async function listWebBookmarks(): Promise<WebBookmark[]> {
     return [...DEFAULT_WEB_BOOKMARKS, ...readBrowserCustomBookmarks()];
   }
   try {
-    return await invoke<WebBookmark[]>('bookmarks_list');
+    const rows = await invoke<WebBookmark[]>('bookmarks_list');
+    return Array.isArray(rows) ? rows : [...DEFAULT_WEB_BOOKMARKS];
   } catch (err) {
     throw normalizeDesktopApiError(err);
   }

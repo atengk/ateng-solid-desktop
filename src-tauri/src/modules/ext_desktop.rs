@@ -248,6 +248,7 @@ pub struct PendingWipeAckRecord {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawHeartbeatResponse {
+    #[serde(deserialize_with = "deserialize_i64_or_string")]
     device_record_id: i64,
     #[serde(default)]
     device_secret: Option<String>,
@@ -259,6 +260,26 @@ struct RawHeartbeatResponse {
     latest_version: Option<String>,
     #[serde(default)]
     min_supported_version: Option<String>,
+}
+
+/// 兼容后端 Jackson 将 `Long`（如 `deviceRecordId`）序列化为 JSON 字符串或数值的反序列化器。
+fn deserialize_i64_or_string<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = serde_json::Value::deserialize(deserializer)?;
+    match val {
+        serde_json::Value::Number(n) => n
+            .as_i64()
+            .ok_or_else(|| serde::de::Error::custom(format!("非法整数字段: {n}"))),
+        serde_json::Value::String(s) => s
+            .trim()
+            .parse::<i64>()
+            .map_err(|err| serde::de::Error::custom(format!("无法解析整数字段 {s:?}: {err}"))),
+        other => Err(serde::de::Error::custom(format!(
+            "期望整数或数字字符串，实际为: {other}"
+        ))),
+    }
 }
 
 /// 后端 `GET /public/ext/desktop/updates/.../policy` 原始回包
@@ -1576,8 +1597,8 @@ pub async fn ext_desktop_heartbeat(
 pub async fn ext_desktop_flush_pending_wipe_acks(
     app: AppHandle,
     runtime: State<'_, Arc<ExtDesktopRuntime>>,
-) -> usize {
-    flush_pending_wipe_acks_with_app(&app, &runtime).await
+) -> Result<usize, DesktopApiError> {
+    Ok(flush_pending_wipe_acks_with_app(&app, &runtime).await)
 }
 
 /// 执行安装轨更新：
@@ -2337,5 +2358,16 @@ mod tests {
             Some("env-pubkey-base64")
         );
         assert_eq!(resolve_updater_pubkey_with_fallback(None, Some("  ")), None);
+    }
+
+    #[test]
+    fn heartbeat_response_accepts_stringified_long_device_record_id() {
+        let parsed: RawHeartbeatResponse = serde_json::from_value(json!({
+            "deviceRecordId": "1889900112233445566",
+            "updateType": "UP_TO_DATE",
+            "forceUpdate": false
+        }))
+        .expect("heartbeat with string deviceRecordId");
+        assert_eq!(parsed.device_record_id, 1_889_900_112_233_445_566);
     }
 }

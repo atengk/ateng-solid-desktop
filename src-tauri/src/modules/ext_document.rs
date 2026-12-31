@@ -225,6 +225,7 @@ struct GovernUploadPartUrlVo {
 struct GovernUploadInitVo {
     upload_token: String,
     upload_mode: String,
+    #[serde(deserialize_with = "deserialize_u64_or_string")]
     part_size: u64,
     total_parts: u32,
     #[serde(default)]
@@ -244,6 +245,26 @@ where
         Value::String(s) => Ok(s),
         Value::Number(n) => Ok(n.to_string()),
         _ => Ok(String::new()),
+    }
+}
+
+/// 兼容后端 Jackson 将 `long`（如 `partSize`）序列化为 JSON 字符串或数值的反序列化器。
+fn deserialize_u64_or_string<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Value::deserialize(deserializer)?;
+    match val {
+        Value::Number(n) => n
+            .as_u64()
+            .ok_or_else(|| serde::de::Error::custom(format!("非法非负整数字段: {n}"))),
+        Value::String(s) => s
+            .trim()
+            .parse::<u64>()
+            .map_err(|err| serde::de::Error::custom(format!("无法解析整数字段 {s:?}: {err}"))),
+        other => Err(serde::de::Error::custom(format!(
+            "期望非负整数或数字字符串，实际为: {other}"
+        ))),
     }
 }
 
@@ -730,7 +751,7 @@ mod win_printer {
 
         match info.color_type {
             png::ColorType::Rgba => {
-                for px in pixels.chunks_exact(4) {
+                for px in pixels.as_chunks::<4>().0 {
                     // 按白纸背景预乘 Alpha，确保透明区域打印为纯白
                     let a = u16::from(px[3]);
                     let inv = 255 - a;
@@ -741,12 +762,12 @@ mod win_printer {
                 }
             }
             png::ColorType::Rgb => {
-                for px in pixels.chunks_exact(3) {
+                for px in pixels.as_chunks::<3>().0 {
                     bgra.extend_from_slice(&[px[2], px[1], px[0], 255]);
                 }
             }
             png::ColorType::GrayscaleAlpha => {
-                for px in pixels.chunks_exact(2) {
+                for px in pixels.as_chunks::<2>().0 {
                     let a = u16::from(px[1]);
                     let inv = 255 - a;
                     let v = ((u16::from(px[0]) * a + 255 * inv) / 255) as u8;
@@ -2002,5 +2023,17 @@ mod tests {
         assert_eq!(hdrs.len(), 1);
         assert!(!hdrs[0].to_ascii_lowercase().contains("satoken-admin"));
         assert!(!hdrs[0].contains("tok-doc-secret"));
+    }
+
+    #[test]
+    fn govern_upload_init_vo_accepts_stringified_long_part_size() {
+        let parsed: GovernUploadInitVo = serde_json::from_value(json!({
+            "uploadToken": "dt-1",
+            "uploadMode": "SERVER_PROXY",
+            "partSize": "5242880",
+            "totalParts": 2
+        }))
+        .expect("govern init with string partSize");
+        assert_eq!(parsed.part_size, 5_242_880);
     }
 }

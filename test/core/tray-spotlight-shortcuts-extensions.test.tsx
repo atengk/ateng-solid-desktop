@@ -353,7 +353,7 @@ describe('工单 #427：托盘弹层、Spotlight、全局热键改绑、今日�
     });
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => {
-      expect(copyClipSpy).toHaveBeenCalledWith({ id: 'clip-clip-1' });
+      expect(copyClipSpy).toHaveBeenCalledWith({ id: 'clip-1' });
       expect(hideSpy).toHaveBeenCalledTimes(1);
     });
 

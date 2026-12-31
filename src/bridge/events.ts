@@ -60,6 +60,22 @@ export async function listenTauriEvent<T>(
   return listen<T>(eventName, handler);
 }
 
+function safeUnlisten(dispose: UnlistenFn | null): void {
+  if (!dispose) {
+    return;
+  }
+  try {
+    const result = dispose() as unknown;
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      void Promise.resolve(result).catch(() => {
+        // 窗口销毁或测试环境清理阶段可能已卸载事件插件，忽略收尾异常
+      });
+    }
+  } catch {
+    // 忽略窗口关闭/卸载阶段的瞬态清理错误
+  }
+}
+
 /**
  * React.StrictMode 安全的 Tauri 事件订阅 Hook。
  * 若组件在异步 `listen()` 解析完成前已被卸载，回调落地后立即执行 `unlisten()` 回收句柄。
@@ -87,18 +103,22 @@ export function useTauriEvent<T>(
       if (!cancelled) {
         callbackRef.current(event.payload);
       }
-    }).then((dispose) => {
-      if (cancelled) {
-        dispose();
-      } else {
-        unlisten = dispose;
-      }
-    });
+    })
+      .then((dispose) => {
+        if (cancelled) {
+          safeUnlisten(dispose);
+        } else {
+          unlisten = dispose;
+        }
+      })
+      .catch(() => {
+        // 宿主不可用或卸载中断时静默忽略
+      });
 
     return () => {
       cancelled = true;
       if (unlisten) {
-        unlisten();
+        safeUnlisten(unlisten);
         unlisten = null;
       }
     };

@@ -166,6 +166,14 @@ export function ExtDocumentGovernTab({
       toast.error('请输入文字水印内容');
       return;
     }
+    if (enableWatermark && (watermarkOpacity < 0.05 || watermarkOpacity > 1)) {
+      toast.error('水印不透明度须在 0.05 至 1 之间');
+      return;
+    }
+    if (enableWatermark && (watermarkRotation < -90 || watermarkRotation > 90)) {
+      toast.error('水印倾角须在 -90° 至 90° 之间');
+      return;
+    }
     if (enableSeal && !selectedSealId.trim()) {
       toast.error('请选择要加盖的可用企业/个人视觉印章');
       return;
@@ -253,6 +261,7 @@ export function ExtDocumentGovernTab({
       </div>
 
       <form
+        noValidate
         onSubmit={(e) => void handleSubmit(e)}
         className="space-y-4 rounded-[var(--solid-desktop-radius-lg)] border border-border bg-surface p-4"
       >

@@ -71,8 +71,13 @@ export function MainWindowShell({ wiring }: MainWindowShellProps) {
 
   useEffect(() => {
     let active = true;
-    void hydrateFromHost()
-      .then(() => hydrateExtensionHub())
+    const isCancelled = () => !active;
+    void hydrateFromHost(isCancelled)
+      .then(() => {
+        if (active) {
+          return hydrateExtensionHub(isCancelled);
+        }
+      })
       .finally(() => {
         if (active) {
           void showMainWindow();

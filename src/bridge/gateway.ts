@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { BRAND_CONFIG } from '@/core/config/brand';
 import { browserProxyFetch, detectFallbackPlatform, isTauriRuntime } from './runtime';
+import { getShellSnapshot } from './shell';
 import {
   DesktopApiException,
   normalizeDesktopApiError,
@@ -425,14 +426,14 @@ export async function hydrateAdminProfile(): Promise<AdminProfileVO> {
 /** 启动或断网重连引导：自动核验会话，网络不可达且存在本地令牌与缓存快照时进入离线受控工作态 */
 export async function bootstrapDesktopSession(): Promise<ShellSnapshot> {
   if (!isTauriRuntime()) {
+    const shellBase = await getShellSnapshot();
     const reg = readBrowserProfiles();
     const active = reg.profiles.find((p) => p.id === reg.activeProfileId) ?? null;
     const baseSnapshot: ShellSnapshot = {
-      themeMode: 'system',
-      localeMode: 'system',
-      platform: detectFallbackPlatform(),
-      appVersion: '0.1.0',
-      urlScheme: BRAND_CONFIG.urlScheme,
+      ...shellBase,
+      platform: shellBase.platform ?? detectFallbackPlatform(),
+      appVersion: shellBase.appVersion ?? '0.1.0',
+      urlScheme: shellBase.urlScheme ?? BRAND_CONFIG.urlScheme,
       deviceId: getOrCreateBrowserDeviceId(),
       keyringMode: 'memory_fallback',
       keyringDegradedReason: null,
