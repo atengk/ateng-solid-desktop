@@ -1,7 +1,7 @@
 {
   "name": "ateng-solid-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.2.0",
   "description": "ateng-solid 跨平台企业员工桌面效率工作台（Tauri v2 + React 19）",
   "license": "Apache-2.0",
   "type": "module",
