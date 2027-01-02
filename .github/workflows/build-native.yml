@@ -427,10 +427,17 @@ jobs:
               return acc;
             }
 
+            const allowedBundleDirs = new Set(["nsis", "dmg", "macos", "deb", "rpm", "appimage"]);
+            const excludedNameRe = /^(linuxdeploy|AppRun)/i;
+
             const files = walk(targetRoot).filter((full) => {
               const norm = full.replace(/\\/g, "/");
-              if (!norm.includes("/release/bundle/")) return false;
-              return allowedExts.some((ext) => norm.endsWith(ext));
+              const match = norm.match(/\/release\/bundle\/([^/]+)\/([^/]+)$/);
+              if (!match) return false;
+              const [, bundleDir, fileName] = match;
+              if (!allowedBundleDirs.has(bundleDir)) return false;
+              if (excludedNameRe.test(fileName)) return false;
+              return allowedExts.some((ext) => fileName.endsWith(ext));
             });
 
             if (files.length === 0) {
