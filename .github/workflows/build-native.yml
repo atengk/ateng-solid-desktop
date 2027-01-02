@@ -1,3 +1,14 @@
+# ==============================================================================
+# 工作流：ateng-solid-desktop 三端原生安装包构建与正式发版流水线
+# 触发模式：
+#   1. push tags 'v*' / workflow_dispatch(version!=空)：
+#      执行全量前置门禁 + 主干祖先/SemVer 校验 -> 四平台原生构建（配置 Ed25519
+#      密钥时自动启用 createUpdaterArtifacts 产出 .sig）-> 汇总全平台 checksums.txt
+#      与 git-cliff 变更日志原子发布正式 GitHub Release（非 Draft）。
+#   2. push main / pull_request main / 无参 workflow_dispatch：
+#      执行四平台原生构建验证并上传 7 天 Actions Artifact。
+# ==============================================================================
+
 name: Build Native Installers
 
 on:
@@ -12,17 +23,183 @@ on:
       - 'pnpm-lock.yaml'
       - '.github/workflows/build-native.yml'
   workflow_dispatch:
+    inputs:
+      version:
+        description: '可选：正式发版版本号（如 v1.2.0；留空则仅执行三端原生构建验证）'
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  release-gate:
+    name: 发版前置门禁与版本校验
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      is_release: ${{ steps.meta.outputs.is_release }}
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      raw_version: ${{ steps.meta.outputs.raw_version }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - name: 检出源码 (全量历史)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 校验敏感文件、禁用依赖与主干锁版
+        shell: bash
+        run: |
+          set -euo pipefail
+          SENSITIVE_REGEX='(^|/)\.env\.local$|(^|/)\.env\.[^/]+\.local$|(^|/)src-tauri/tauri\.local\.conf\.json$|\.key$|\.pem$|\.p12$|\.pfx$'
+          SENSITIVE_HITS=$(git ls-files | grep -E "$SENSITIVE_REGEX" || true)
+          if [ -n "$SENSITIVE_HITS" ]; then
+            echo "::error::发版前禁止仓库残留本地私有配置或凭据文件:"
+            echo "$SENSITIVE_HITS"
+            exit 1
+          fi
+
+          BANNED_JS_REGEX='@atengk/|(^|[^a-zA-Z0-9_-])(radix-ui|@radix-ui/|tauri-driver|@wdio/tauri-service|tauri-plugin-wdio-webdriver)([^a-zA-Z0-9_-]|$)'
+          if grep -Eq "$BANNED_JS_REGEX" package.json pnpm-lock.yaml; then
+            echo "::error::package.json 或 pnpm-lock.yaml 命中禁用前端依赖黑名单"
+            exit 1
+          fi
+
+          BANNED_RUST_REGEX='^[[:space:]]*(tauri-plugin-sql|tauri-plugin-stronghold|printers|tauri-plugin-printer|tauri-driver|tauri-plugin-wdio-webdriver)[[:space:]]*='
+          if grep -Ev '^[[:space:]]*#' src-tauri/Cargo.toml | grep -Eq "$BANNED_RUST_REGEX"; then
+            echo "::error::src-tauri/Cargo.toml 命中禁用 Rust 依赖黑名单"
+            exit 1
+          fi
+
+          if grep -Ev '^[[:space:]]*#' src-tauri/Cargo.toml | grep -Eq 'path[[:space:]]*=[[:space:]]*["'\'']\.\./'; then
+            echo "::error::发版前禁止残留本地相对路径依赖 (path = \"../\")"
+            exit 1
+          fi
+          if grep -Eq '"(file:\.yalc|file:\.\./)' package.json; then
+            echo "::error::发版前禁止残留本地联调路径依赖"
+            exit 1
+          fi
+
+      - name: 设置 pnpm 11 与 Node.js 22
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 执行前端五步离线质量门禁
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm build
+          pnpm check:ext-prune
+
+      - name: 安装 Linux Tauri 系统依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            libclang-dev \
+            libxcb1-dev \
+            libxrandr-dev \
+            libdbus-1-dev \
+            libpipewire-0.3-dev \
+            libwayland-dev \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev
+
+      - name: 设置 Rust Stable 与缓存
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: 执行 Rust 三步离线门禁
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: 解析与校验发版版本号及主干归属
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          DEFAULT_BRANCH="${{ github.event.repository.default_branch }}"
+          DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            CURRENT_REF="${{ github.ref_name }}"
+            if [ "$CURRENT_REF" != "$DEFAULT_BRANCH" ]; then
+              echo "::error::禁止在非默认主干分支 [$CURRENT_REF] 触发发版！"
+              exit 1
+            fi
+            TAG_NAME="${INPUT_VERSION}"
+            if [[ "$TAG_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+              TAG_NAME="v$TAG_NAME"
+            fi
+            if ! echo "$TAG_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+              echo "::error::版本号 [$TAG_NAME] 不符合 SemVer 规范！"
+              exit 1
+            fi
+            if git ls-remote --tags origin "refs/tags/$TAG_NAME" | grep -q "$TAG_NAME"; then
+              echo "::error::远程仓库已存在相同标签 [$TAG_NAME]！"
+              exit 1
+            fi
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG_NAME" -m "Release $TAG_NAME"
+            git push origin "$TAG_NAME"
+          else
+            TAG_NAME="${{ github.ref_name }}"
+            if ! echo "$TAG_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+              echo "::error::标签 [$TAG_NAME] 不符合 SemVer 规范！"
+              exit 1
+            fi
+            git fetch origin "$DEFAULT_BRANCH"
+            TAG_COMMIT=$(git rev-parse HEAD)
+            if ! git merge-base --is-ancestor "$TAG_COMMIT" "origin/$DEFAULT_BRANCH"; then
+              echo "::error::标签 [$TAG_NAME] 未合入主干分支 [$DEFAULT_BRANCH]！"
+              exit 1
+            fi
+          fi
+
+          RAW_VERSION="${TAG_NAME#v}"
+          IS_PRERELEASE="false"
+          if [[ "$TAG_NAME" =~ - ]]; then
+            IS_PRERELEASE="true"
+          fi
+          {
+            echo "is_release=true"
+            echo "tag_name=${TAG_NAME}"
+            echo "raw_version=${RAW_VERSION}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+          } >> "$GITHUB_OUTPUT"
+
   build-native:
     name: Build (${{ matrix.label }})
+    needs: [release-gate]
+    if: always() && (needs.release-gate.result == 'success' || needs.release-gate.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +222,7 @@ jobs:
             tauri_args: ''
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -94,26 +272,76 @@ jobs:
       - name: Install Frontend Dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Detect Three-Tier Signing Profile
+      - name: 同步发版工程版本号（Release 模式）
+        if: needs.release-gate.outputs.is_release == 'true'
         shell: bash
         env:
+          RELEASE_RAW_VERSION: ${{ needs.release-gate.outputs.raw_version }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const nextVersion = process.env.RELEASE_RAW_VERSION;
+
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.version = nextVersion;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
+
+            const tauriConf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            tauriConf.version = nextVersion;
+            fs.writeFileSync("src-tauri/tauri.conf.json", JSON.stringify(tauriConf, null, 2) + "\n", "utf8");
+
+            const cargoLines = fs.readFileSync("src-tauri/Cargo.toml", "utf8").split(/\r?\n/);
+            let inPkg = false;
+            for (let i = 0; i < cargoLines.length; i++) {
+              const t = cargoLines[i].trim();
+              if (t.startsWith("[")) inPkg = t === "[package]";
+              else if (inPkg && /^version\s*=\s*"[^"]+"/.test(t)) {
+                cargoLines[i] = cargoLines[i].replace(/^(\s*version\s*=\s*")[^"]+(")/, `$1${nextVersion}$2`);
+                break;
+              }
+            }
+            fs.writeFileSync("src-tauri/Cargo.toml", cargoLines.join("\n"), "utf8");
+          '
+
+      - name: 探测三档签名档位并组装构建参数
+        id: sign
+        shell: bash
+        env:
+          BASE_ARGS: ${{ matrix.tauri_args }}
           HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
           HAS_APPLE_SIGN: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
           HAS_WIN_SIGN: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
         run: |
+          set -euo pipefail
           if [ "$HAS_APPLE_SIGN" = "true" ] || [ "$HAS_WIN_SIGN" = "true" ]; then
+            TIER="production-signed"
             echo "Signing tier: production-signed (OS code signing secrets configured)"
           elif [ "$HAS_UPDATER_KEY" = "true" ]; then
+            TIER="updater-signed"
             echo "Signing tier: updater-signed (Ed25519 updater key configured, OS binary unsigned)"
           else
+            TIER="unsigned"
             echo "Signing tier: unsigned (no signing secrets configured; producing unsigned installer artifacts)"
           fi
 
-      - name: Build Tauri Bundle (Release Tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+          FINAL_ARGS="${BASE_ARGS}"
+          if [ "$HAS_UPDATER_KEY" = "true" ]; then
+            UPDATER_CFG="src-tauri/tauri.updater.ci.json"
+            printf '{"bundle":{"createUpdaterArtifacts":true}}\n' > "${UPDATER_CFG}"
+            FINAL_ARGS="${FINAL_ARGS} --config ${UPDATER_CFG}"
+          fi
+          {
+            echo "tier=${TIER}"
+            echo "tauri_args=${FINAL_ARGS}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build Tauri Native Bundle
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VITE_DEFAULT_API_BASE_URL: ${{ vars.DESKTOP_DEFAULT_API_BASE_URL }}
+          VITE_DEFAULT_WEB_ADMIN_URL: ${{ vars.DESKTOP_DEFAULT_WEB_ADMIN_URL }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           SOLID_DESKTOP_UPDATER_PUBKEY: ${{ secrets.SOLID_DESKTOP_UPDATER_PUBKEY }}
@@ -126,33 +354,149 @@ jobs:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         with:
-          args: ${{ matrix.tauri_args }}
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Ateng Solid Desktop ${{ github.ref_name }}'
-          releaseBody: '三端桌面原生安装包由 GitHub Actions 自动构建产出，详情请查看仓库 CHANGELOG。'
-          releaseDraft: true
-          prerelease: false
+          args: ${{ steps.sign.outputs.tauri_args }}
 
-      - name: Build Tauri Bundle (CI Verification)
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: tauri-apps/tauri-action@v1
+      - name: 规范整理平台安装包与签名制品（防跨架构重名）
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          SOLID_DESKTOP_UPDATER_PUBKEY: ${{ secrets.SOLID_DESKTOP_UPDATER_PUBKEY }}
-        with:
-          args: ${{ matrix.tauri_args }}
+          MATRIX_LABEL: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          rm -rf release-stage
+          mkdir -p release-stage
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const label = process.env.MATRIX_LABEL;
+            const stageDir = path.resolve("release-stage");
+            const targetRoot = path.resolve("src-tauri/target");
+            const allowedExts = [".exe", ".exe.sig", ".dmg", ".app.tar.gz", ".app.tar.gz.sig", ".deb", ".rpm", ".AppImage", ".AppImage.sig"];
+
+            function walk(dir, acc = []) {
+              if (!fs.existsSync(dir)) return acc;
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full, acc);
+                else acc.push(full);
+              }
+              return acc;
+            }
+
+            const files = walk(targetRoot).filter((full) => {
+              const norm = full.replace(/\\/g, "/");
+              if (!norm.includes("/release/bundle/")) return false;
+              return allowedExts.some((ext) => norm.endsWith(ext));
+            });
+
+            if (files.length === 0) {
+              throw new Error(`未在 src-tauri/target/**/release/bundle/ 找到任何 ${label} 安装包制品`);
+            }
+
+            const archSuffix = label.startsWith("macos-") ? label.replace("macos-", "") : "";
+            for (const src of files) {
+              let name = path.basename(src).replace(/\s+/g, "-");
+              if (archSuffix && (name.endsWith(".app.tar.gz") || name.endsWith(".app.tar.gz.sig"))) {
+                const isSig = name.endsWith(".sig");
+                const stem = isSig ? name.slice(0, -".app.tar.gz.sig".length) : name.slice(0, -".app.tar.gz".length);
+                if (!stem.includes(archSuffix)) {
+                  name = `${stem}_${archSuffix}.app.tar.gz${isSig ? ".sig" : ""}`;
+                }
+              }
+              const dest = path.join(stageDir, name);
+              fs.copyFileSync(src, dest);
+              console.log(`Staged: ${name}`);
+            }
+          '
 
       - name: Upload Native Installer Artifacts
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
           name: desktop-installer-${{ matrix.label }}
           retention-days: 7
-          path: |
-            src-tauri/target/**/release/bundle/nsis/*.exe
-            src-tauri/target/**/release/bundle/dmg/*.dmg
-            src-tauri/target/**/release/bundle/deb/*.deb
-            src-tauri/target/**/release/bundle/appimage/*.AppImage
-          if-no-files-found: warn
+          path: release-stage/*
+          if-no-files-found: error
+
+  publish-release:
+    name: 汇总四平台校验和并发布正式 GitHub Release
+    needs: [release-gate, build-native]
+    if: needs.release-gate.outputs.is_release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: 检出源码 (全量历史)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 下载四平台构建制品
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-installer-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: 生成全平台 SHA-256 校验和
+        run: |
+          set -euo pipefail
+          cd release-assets
+          for file in *; do
+            if [ -f "$file" ] && [ "$file" != "checksums.txt" ]; then
+              sha256sum "$file"
+            fi
+          done | sort -k2 > checksums.txt
+          cat checksums.txt
+
+      - name: 生成发布日志 (git-cliff)
+        uses: orhun/git-cliff-action@v4
+        id: git-cliff
+        with:
+          config: ${{ hashFiles('.cliff.toml') != '' && '.cliff.toml' || '' }}
+          args: --tag ${{ needs.release-gate.outputs.tag_name }} --latest --strip header --github-repo ${{ github.repository }}
+        env:
+          OUTPUT: CHANGELOG_RELEASE.md
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 拼装三端安装包说明与变更日志
+        env:
+          TAG_NAME: ${{ needs.release-gate.outputs.tag_name }}
+          HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_APPLE_SIGN: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
+          HAS_WIN_SIGN: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_APPLE_SIGN" = "true" ] || [ "$HAS_WIN_SIGN" = "true" ]; then
+            SIGN_DESC="三档（OS 代码签名 + Ed25519 热更新签名）"
+          elif [ "$HAS_UPDATER_KEY" = "true" ]; then
+            SIGN_DESC="二档（开源无 OS 证书，已启用免费 Ed25519 热更新 \`.sig\` 签名验真）"
+          else
+            SIGN_DESC="一档（纯开源无证书构建，应用内更新降级为浏览器下载）"
+          fi
+
+          cat > RELEASE_BODY.md <<EOF
+          ## 跨平台桌面安装包产物（${TAG_NAME}）
+
+          - **签名档位**：${SIGN_DESC}
+          - **覆盖平台**：Windows (x64 NSIS) · macOS (Apple Silicon + Intel) · Linux (x64 DEB / RPM / AppImage)
+          - **完整性校验**：下载 \`checksums.txt\` 后执行 \`sha256sum -c checksums.txt\`
+
+          ---
+
+          EOF
+          if [ -s CHANGELOG_RELEASE.md ]; then
+            cat CHANGELOG_RELEASE.md >> RELEASE_BODY.md
+          fi
+
+      - name: 发布正式 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release-gate.outputs.tag_name }}
+          name: ${{ needs.release-gate.outputs.tag_name }}
+          body_path: RELEASE_BODY.md
+          draft: false
+          prerelease: ${{ needs.release-gate.outputs.is_prerelease == 'true' }}
+          files: |
+            release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

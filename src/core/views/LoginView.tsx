@@ -31,6 +31,7 @@ import {
 } from '@/bridge';
 import { OfflineQrCode } from '@/core/components/OfflineQrCode';
 import { SolidBrandMark } from '@/core/components/SolidBrandMark';
+import { BRAND_CONFIG } from '@/core/config/brand';
 import { translate } from '@/core/i18n';
 import { useShellStore } from '@/core/state/shell-store';
 import { Button } from '@/core/ui/Button';
@@ -84,11 +85,15 @@ export function LoginView() {
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
-  // 首次无环境引导表单状态
+  // 首次无环境引导表单状态（生产打包注入默认地址时自动预填，非回环 HTTP 同步预勾允许项并保留顶栏警示）
+  const defaultApiUrl = BRAND_CONFIG.defaultApiBaseUrl.trim();
+  const defaultWebUrl = BRAND_CONFIG.defaultWebAdminUrl.trim();
   const [onboardName, setOnboardName] = useState('企业环境');
-  const [onboardApiUrl, setOnboardApiUrl] = useState('');
-  const [onboardWebUrl, setOnboardWebUrl] = useState('');
-  const [onboardAllowHttp, setOnboardAllowHttp] = useState(false);
+  const [onboardApiUrl, setOnboardApiUrl] = useState(defaultApiUrl);
+  const [onboardWebUrl, setOnboardWebUrl] = useState(defaultWebUrl);
+  const [onboardAllowHttp, setOnboardAllowHttp] = useState(() =>
+    defaultApiUrl ? isInsecureLanHttpUrl(defaultApiUrl) : false,
+  );
   const [onboardBusy, setOnboardBusy] = useState(false);
 
   // 登录配置与图形验证码

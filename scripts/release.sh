@@ -158,13 +158,22 @@ if [ -z "$TARGET_VERSION" ]; then
     log_error "非交互式环境下必须显式传入版本号，例如: bash scripts/release.sh v0.1.0 -y"
     exit 1
   fi
-  printf "当前基准版本: %s\n  1) Patch: %s\n  2) Minor: %s\n  3) Major: %s\n  0) 取消\n请选择 [0-3]: " \
+  printf "当前基准版本: %s\n  1) Patch: %s\n  2) Minor: %s\n  3) Major: %s\n  4) Custom (手动输入版本号)\n  0) 取消\n请选择 [0-4]: " \
     "$BASE_VERSION" "$NEXT_PATCH" "$NEXT_MINOR" "$NEXT_MAJOR"
   read -r CHOICE
   case "$CHOICE" in
     1) TARGET_VERSION="$NEXT_PATCH" ;;
     2) TARGET_VERSION="$NEXT_MINOR" ;;
     3) TARGET_VERSION="$NEXT_MAJOR" ;;
+    4)
+      printf "请输入自定义版本号 (如 v1.2.0 或 v1.2.0-rc.1): "
+      read -r CUSTOM_VER
+      CUSTOM_VER=$(echo "$CUSTOM_VER" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+      if [[ "$CUSTOM_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+        CUSTOM_VER="v$CUSTOM_VER"
+      fi
+      TARGET_VERSION="$CUSTOM_VER"
+      ;;
     *) log_info "已取消发版。"; exit 0 ;;
   esac
 fi
@@ -177,6 +186,11 @@ fi
 
 if git rev-parse -q --verify "refs/tags/$TARGET_VERSION" >/dev/null 2>&1; then
   log_error "本地已存在相同标签 [$TARGET_VERSION]！"
+  exit 1
+fi
+
+if GIT_SSH_COMMAND="ssh -o ConnectTimeout=5 -o BatchMode=yes" git -c http.timeout=5 ls-remote --tags origin "refs/tags/$TARGET_VERSION" 2>/dev/null | grep -q "$TARGET_VERSION"; then
+  log_error "远程仓库已存在相同标签 [$TARGET_VERSION]，禁止重复发版！"
   exit 1
 fi
 
