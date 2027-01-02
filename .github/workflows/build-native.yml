@@ -309,39 +309,6 @@ jobs:
         shell: bash
         env:
           BASE_ARGS: ${{ matrix.tauri_args }}
-          HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-          HAS_APPLE_SIGN: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
-          HAS_WIN_SIGN: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
-        run: |
-          set -euo pipefail
-          if [ "$HAS_APPLE_SIGN" = "true" ] || [ "$HAS_WIN_SIGN" = "true" ]; then
-            TIER="production-signed"
-            echo "Signing tier: production-signed (OS code signing secrets configured)"
-          elif [ "$HAS_UPDATER_KEY" = "true" ]; then
-            TIER="updater-signed"
-            echo "Signing tier: updater-signed (Ed25519 updater key configured, OS binary unsigned)"
-          else
-            TIER="unsigned"
-            echo "Signing tier: unsigned (no signing secrets configured; producing unsigned installer artifacts)"
-          fi
-
-          FINAL_ARGS="${BASE_ARGS}"
-          if [ "$HAS_UPDATER_KEY" = "true" ]; then
-            UPDATER_CFG="src-tauri/tauri.updater.ci.json"
-            printf '{"bundle":{"createUpdaterArtifacts":true}}\n' > "${UPDATER_CFG}"
-            FINAL_ARGS="${FINAL_ARGS} --config ${UPDATER_CFG}"
-          fi
-          {
-            echo "tier=${TIER}"
-            echo "tauri_args=${FINAL_ARGS}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Build Tauri Native Bundle
-        uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VITE_DEFAULT_API_BASE_URL: ${{ vars.DESKTOP_DEFAULT_API_BASE_URL }}
-          VITE_DEFAULT_WEB_ADMIN_URL: ${{ vars.DESKTOP_DEFAULT_WEB_ADMIN_URL }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           SOLID_DESKTOP_UPDATER_PUBKEY: ${{ secrets.SOLID_DESKTOP_UPDATER_PUBKEY }}
@@ -353,6 +320,84 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+
+            const env = process.env;
+            const has = (k) => Boolean(env[k] && env[k].trim().length > 0);
+            const hasUpdaterKey = has("TAURI_SIGNING_PRIVATE_KEY");
+            const hasUpdaterPubkey = has("SOLID_DESKTOP_UPDATER_PUBKEY");
+            const hasAppleSign = has("APPLE_SIGNING_IDENTITY") || has("APPLE_CERTIFICATE");
+            const hasWinSign = has("WINDOWS_CERTIFICATE");
+
+            let tier = "unsigned";
+            if (hasAppleSign || hasWinSign) {
+              tier = "production-signed";
+              console.log("Signing tier: production-signed (OS code signing secrets configured)");
+            } else if (hasUpdaterKey) {
+              tier = "updater-signed";
+              console.log("Signing tier: updater-signed (Ed25519 updater key configured, OS binary unsigned)");
+            } else {
+              console.log("Signing tier: unsigned (no signing secrets configured; producing unsigned installer artifacts)");
+            }
+
+            let finalArgs = (env.BASE_ARGS || "").trim();
+            if (hasUpdaterKey) {
+              if (!hasUpdaterPubkey) {
+                console.error("::error::已配置 TAURI_SIGNING_PRIVATE_KEY，但缺少对应的 SOLID_DESKTOP_UPDATER_PUBKEY，无法签发 Tauri Updater 制品！");
+                process.exit(1);
+              }
+              const updaterCfgPath = "src-tauri/tauri.updater.ci.json";
+              const updaterCfg = {
+                bundle: { createUpdaterArtifacts: true },
+                plugins: { updater: { pubkey: env.SOLID_DESKTOP_UPDATER_PUBKEY.trim() } },
+              };
+              fs.writeFileSync(updaterCfgPath, JSON.stringify(updaterCfg, null, 2) + "\n", "utf8");
+              finalArgs = [finalArgs, "--config", updaterCfgPath].filter(Boolean).join(" ");
+            }
+
+            // 仅将实际配置了非空值的签名变量写入 GITHUB_ENV，避免空串 APPLE_CERTIFICATE / WINDOWS_CERTIFICATE 误触发 Tauri 签名器
+            const ghEnvPath = env.GITHUB_ENV;
+            const appendEnv = (key, value) => {
+              const delim = `__ATENG_ENV_${crypto.randomBytes(8).toString("hex")}__`;
+              fs.appendFileSync(ghEnvPath, `${key}<<${delim}\n${value}\n${delim}\n`, "utf8");
+            };
+
+            if (hasUpdaterKey) {
+              appendEnv("TAURI_SIGNING_PRIVATE_KEY", env.TAURI_SIGNING_PRIVATE_KEY);
+              appendEnv("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || "");
+              appendEnv("SOLID_DESKTOP_UPDATER_PUBKEY", env.SOLID_DESKTOP_UPDATER_PUBKEY.trim());
+            }
+
+            const optionalOsSigningKeys = [
+              "APPLE_CERTIFICATE",
+              "APPLE_CERTIFICATE_PASSWORD",
+              "APPLE_SIGNING_IDENTITY",
+              "APPLE_ID",
+              "APPLE_PASSWORD",
+              "APPLE_TEAM_ID",
+              "WINDOWS_CERTIFICATE",
+              "WINDOWS_CERTIFICATE_PASSWORD",
+            ];
+            for (const key of optionalOsSigningKeys) {
+              if (has(key)) {
+                appendEnv(key, env[key]);
+              }
+            }
+
+            const ghOutPath = env.GITHUB_OUTPUT;
+            fs.appendFileSync(ghOutPath, `tier=${tier}\ntauri_args=${finalArgs}\n`, "utf8");
+          '
+
+      - name: Build Tauri Native Bundle
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VITE_DEFAULT_API_BASE_URL: ${{ vars.DESKTOP_DEFAULT_API_BASE_URL }}
+          VITE_DEFAULT_WEB_ADMIN_URL: ${{ vars.DESKTOP_DEFAULT_WEB_ADMIN_URL }}
         with:
           args: ${{ steps.sign.outputs.tauri_args }}
 
